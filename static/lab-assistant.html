@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Assistant · Mouse Sanctuary</title>
+<link rel="stylesheet" href="/lab-assistant/style.css?v=1">
+<script src="/lab-assistant/app.js?v=1" defer></script></head>
+<body>
+<header><a class="brand" href="/lab-assistant/">Mouse Sanctuary</a><span class="divider"></span><h1>Lab Assistant</h1><span class="badge">TEST</span><div class="account"><span id="account-name"></span><button id="logout" hidden>로그아웃</button></div></header>
+<main>
+<section id="login-panel" class="panel login" hidden><p class="eyebrow">LAB RECORDS</p><h2>연구실 기록에 로그인</h2><p>테스트 서버에 등록된 계정으로 접속하세요.</p><form id="login-form"><label>사용자 이름<input id="username" autocomplete="username" required maxlength="80"></label><label>비밀번호<input id="password" type="password" autocomplete="current-password" required></label><button class="primary">로그인</button><p id="login-error" role="alert"></p></form></section>
+<div id="workspace" class="layout" hidden>
+<aside class="panel filters"><div class="section-heading"><h2>검색 범위</h2><button id="reset-filters" class="text-button">초기화</button></div>
+<label>프로젝트 구분<select id="scope"><option value="internal">내부 프로젝트</option><option value="external">외부 프로젝트</option><option value="all">전체 프로젝트</option></select></label>
+<label>프로젝트<select id="project"><option value="">모든 프로젝트</option></select></label>
+<fieldset><legend>회의 날짜</legend><label>시작일<input id="date-from" type="date"></label><label>종료일<input id="date-to" type="date"></label></fieldset>
+<div class="snapshot"><p class="eyebrow">CONTEXT SNAPSHOT</p><p id="catalog-info"></p><p id="catalog-dates"></p><p>공유용으로 선별한 연구 기록입니다. 개인 지도·인사 기록은 포함하지 않습니다.</p><p>원문은 자동 전사본으로, 이름과 용어에 오류가 있을 수 있습니다.</p></div>
+</aside>
+<section class="panel conversation" aria-label="기록 검색">
+<div class="conversation-toolbar"><div><strong>기록 검색·근거 확인</strong><p>모델 없이 관련 회의 기록을 찾아 보여줍니다.</p></div><button id="clear">검색 지우기</button></div>
+<div id="conversation" aria-live="polite" aria-relevant="additions">
+<section id="welcome"><p class="eyebrow">RESEARCH MEMORY</p><h2>그 이야기는<br>어느 회의에서 나왔을까요?</h2><p>연구 주제나 사람 이름으로 찾아보세요.<br>날짜와 원문을 함께 확인할 수 있습니다.</p><div id="suggestions">
+<button data-query="임상적 비만 연구는 누가 맡기로 했어?">임상적 비만 연구의 역할 분담</button>
+<button data-query="호중구 RNA-seq 진행 상황">호중구 RNA-seq의 진행 상황</button>
+<button data-query="PERIMED 데이터 통합 계획">PERIMED 데이터 통합 계획</button>
+<button data-query="Afthab 대식세포 RNA-seq" data-scope="external">Afthab 외부 프로젝트</button>
+</div></section></div>
+<form id="search-form" class="composer"><label class="sr-only" for="query">검색할 질문</label><textarea id="query" rows="2" maxlength="500" placeholder="예: 호중구 RNA-seq에서 어떤 추가 분석을 요청했어?" required></textarea><div class="composer-footer"><span>Enter 검색 · Shift+Enter 줄바꿈</span><button id="submit" class="primary">기록 찾기</button></div><p id="search-error" role="alert"></p></form>
+</section></div>
+<p id="initial-status" role="status">테스트 페이지를 여는 중…</p>
+</main>
+<dialog id="evidence-dialog" aria-labelledby="evidence-title"><div class="dialog-toolbar"><span class="eyebrow">SOURCE EVIDENCE</span><button id="close-evidence" aria-label="근거 닫기">닫기</button></div><h2 id="evidence-title"></h2><div id="evidence-body"></div></dialog>
+</body></html>

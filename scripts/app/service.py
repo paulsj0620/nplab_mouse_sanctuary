@@ -236,8 +236,9 @@ CREATE TRIGGER IF NOT EXISTS uploads_no_delete BEFORE DELETE ON uploads BEGIN SE
                        {'status': 'archived'}, reason)
             return {'removed': count}
 
-    def stage(self,filename,encoded,actor):
+    def stage(self,filename,encoded,actor,kind=None):
         filename=required(filename,'Filename',250)
+        if kind not in (None,'masld'):raise Problem('Unsupported import kind.')
         if not isinstance(encoded,str) or len(encoded)>4*((10*1024*1024+2)//3):raise Problem('Files must not exceed 10 MB.',413)
         try:raw=base64.b64decode(encoded,validate=True)
         except Exception:raise Problem('Invalid file data')
@@ -258,7 +259,10 @@ CREATE TRIGGER IF NOT EXISTS uploads_no_delete BEFORE DELETE ON uploads BEGIN SE
                     raise Problem('Too many pending uploads. Finish importing an existing file or contact the administrator.',413)
                 if shutil.disk_usage(self.storage_path.parent).free < 64*1024*1024+3*len(raw):
                     raise Problem('Not enough server storage for a safe upload. Existing files have been preserved.',507)
-            table=self.read_table(filename,raw)
+            if kind=='masld':
+                from scripts.imports.masld import describe
+                table=describe(filename,raw)
+            else:table=self.read_table(filename,raw)
             uid=previous['id'] if previous else secrets.token_hex(16)
             if not previous:c.execute('INSERT INTO uploads(id,filename,sha256,original,owner,created_at) VALUES(?,?,?,?,?,?)',(uid,filename,digest,raw,actor,stamp()))
         return {'upload_id':uid,**table,'rows':table['rows'][:8],'row_count':len(table['rows'])}

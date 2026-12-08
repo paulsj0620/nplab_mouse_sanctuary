@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f9fa">
   <title>NPLab Portal</title>
-  <link rel="stylesheet" href="/hub/style.css?v=9">
-  <script src="/hub/app.js?v=5" defer></script>
+  <link rel="stylesheet" href="/hub/style.css?v=10">
+  <script src="/hub/app.js?v=6" defer></script>
 </head>
 <body>
   <p id="session-loading" role="status" data-en="Loading workspace…" data-ko="작업 공간을 불러오는 중…">Loading workspace…</p>
@@ -47,11 +47,13 @@
             <div id="menu-language-slot"></div>
           </nav>
         </details>
-        <span id="account"></span>
-        <button id="help" type="button" data-en="Help" data-ko="도움말">Help</button>
-        <button id="my-account" type="button" data-en="My account" data-ko="내 계정">My account</button>
-        <button id="refresh" type="button" data-en="Refresh" data-ko="새로고침">Refresh</button>
-        <button id="logout" type="button" data-en="Sign out" data-ko="로그아웃">Sign out</button>
+        <div id="account-actions">
+          <span id="account"></span>
+          <button id="help" type="button" data-en="Help" data-ko="도움말">Help</button>
+          <button id="my-account" type="button" data-en="My account" data-ko="내 계정">My account</button>
+          <button id="refresh" type="button" data-en="Refresh" data-ko="새로고침">Refresh</button>
+          <button id="logout" type="button" data-en="Sign out" data-ko="로그아웃">Sign out</button>
+        </div>
       </div>
     </header>
     <main id="home">

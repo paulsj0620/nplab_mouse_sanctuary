@@ -167,6 +167,19 @@ document.addEventListener('keydown', event => {
     byId('platform-menu').querySelector('summary').focus();
   }
 });
+// Move the same controls so event handlers, translated labels and tab order follow the layout.
+const compactHeader = matchMedia('(max-width: 1100px), (max-width: 1400px) and (pointer: coarse)');
+function placeAccountActions() {
+  const menu = byId('platform-menu');
+  menu.open = false;
+  const parent = compactHeader.matches ? byId('platform-nav') : menu.parentElement;
+  parent.append(byId('account-actions'));
+}
+placeAccountActions();
+compactHeader.addEventListener('change', placeAccountActions);
+byId('account-actions').addEventListener('click', event => {
+  if (event.target.closest('button:not(#help)')) byId('platform-menu').open = false;
+});
 byId('language-select').addEventListener('change', event => saveLanguage(event.target.value));
 byId('logout').addEventListener('click', async () => {
   try {

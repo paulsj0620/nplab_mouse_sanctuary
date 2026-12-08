@@ -113,9 +113,16 @@ function rememberPanel(){if(panels[activePanel])panels[activePanel]=structuredCl
 function panelConfigs(){return panels.slice(0,graphCount);}
 function restorePanelControls(){axisDraftInvalid=false;setAxisFeedback('');const c=panels[activePanel];if(!c)return;styles=Object.assign(Object.create(null),structuredClone(c.styles||{}));$('#weight-trend').value=c.trend||'off';$('#weight-points').checked=c.showIndividuals===true;const fields={metric:'metric',experiment:'experiment',weeks:'weeks',grouping:'grouping',type:'chart-type',error:'error-type',title:'plot-title',ytitle:'y-title',xtitle:'x-title',ymin:'y-min',ymax:'y-max',font:'font-size',angle:'angle',comparisonMode:'comparison-mode'};for(const [key,id] of Object.entries(fields))if(c[key]!==undefined)$('#'+id).value=c[key];updateTime();if([...$('#timepoint').options].some(o=>o.value===c.timepoint))$('#timepoint').value=c.timepoint;if([...$('#replicate').options].some(o=>o.value===c.replicate))$('#replicate').value=c.replicate;$('#show-excluded').checked=!!c.showExcluded;$('#active-graph').value=String(activePanel);$('#graph-count').value=String(graphCount);$('#active-graph-label').textContent=`Graph ${activePanel+1}`;}
 let graphVisibleRow=null,graphViewportFrame=0,graphScrollTimer;
+const narrowGraph = matchMedia('(max-width: 700px)');
+function graphsPerRow(){return narrowGraph.matches ? 1 : 2;}
+narrowGraph.addEventListener('change', () => {
+ clearTimeout(graphScrollTimer);
+ graphVisibleRow = Math.floor(activePanel / graphsPerRow());
+ scheduleGraphViewport();
+});
 function graphRowStep(){const board=$('#figure');return board.clientHeight+(parseFloat(getComputedStyle(board).rowGap)||0);}
 function updateGraphPairStatus(){
- const row=Math.max(0,Math.min(Math.ceil(graphCount/2)-1,graphVisibleRow||0)),first=row*2+1,last=Math.min(graphCount,first+1);
+ const row=Math.max(0,Math.min(Math.ceil(graphCount/graphsPerRow())-1,graphVisibleRow||0)),first=row*graphsPerRow()+1,last=Math.min(graphCount,first+graphsPerRow()-1);
  $('#graph-pair-status').textContent=`Graph ${first}${last>first?'–'+last:''} / ${graphCount}`;
  $('#graph-pair-prev').disabled=row===0;$('#graph-pair-next').disabled=last===graphCount;
 }
@@ -124,17 +131,17 @@ function fitGraphViewport(){
  const board=$('#figure'),top=board.getBoundingClientRect().top+window.scrollY;
  const height=Math.max(300,Math.floor(window.innerHeight-top-18));
  $('#graphs').style.setProperty('--graph-view-height',height+'px');
- graphVisibleRow=Math.max(0,Math.min(Math.ceil(graphCount/2)-1,graphVisibleRow??Math.floor(activePanel/2)));
+ graphVisibleRow=Math.max(0,Math.min(Math.ceil(graphCount/graphsPerRow())-1,graphVisibleRow??Math.floor(activePanel/graphsPerRow())));
  board.scrollTo({top:graphVisibleRow*graphRowStep(),behavior:'instant'});updateGraphPairStatus();
 }
 function scheduleGraphViewport(){if(!graphViewportFrame)graphViewportFrame=requestAnimationFrame(fitGraphViewport);}
 function showGraphPair(row){
- graphVisibleRow=Math.max(0,Math.min(Math.ceil(graphCount/2)-1,row));
+ graphVisibleRow=Math.max(0,Math.min(Math.ceil(graphCount/graphsPerRow())-1,row));
  $('#figure').scrollTo({top:graphVisibleRow*graphRowStep(),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});updateGraphPairStatus();
 }
 $('#graph-pair-prev').onclick=()=>showGraphPair((graphVisibleRow||0)-1);
 $('#graph-pair-next').onclick=()=>showGraphPair((graphVisibleRow||0)+1);
-$('#figure').addEventListener('scroll',()=>{if(graphViewportFrame)return;const step=graphRowStep();if(step>0){graphVisibleRow=Math.round($('#figure').scrollTop/step);updateGraphPairStatus();clearTimeout(graphScrollTimer);graphScrollTimer=setTimeout(()=>{if(!$('#graphs').hidden&&Math.floor(activePanel/2)!==graphVisibleRow)focusPanel(Math.min(graphCount-1,graphVisibleRow*2));},160);}},{passive:true});
+$('#figure').addEventListener('scroll',()=>{if(graphViewportFrame)return;const step=graphRowStep();if(step>0){graphVisibleRow=Math.round($('#figure').scrollTop/step);updateGraphPairStatus();clearTimeout(graphScrollTimer);graphScrollTimer=setTimeout(()=>{if(!$('#graphs').hidden&&Math.floor(activePanel/graphsPerRow())!==graphVisibleRow)focusPanel(Math.min(graphCount-1,graphVisibleRow*graphsPerRow()));},160);}},{passive:true});
 $('#figure').addEventListener('keydown',event=>{if(event.target!==$('#figure'))return;const keys={PageDown:1,PageUp:-1,ArrowDown:1,ArrowUp:-1};if(event.key in keys){event.preventDefault();showGraphPair((graphVisibleRow||0)+keys[event.key]);}});
 window.addEventListener('resize',scheduleGraphViewport);
 const graphViewportObserver=new ResizeObserver(scheduleGraphViewport);
@@ -157,7 +164,7 @@ $('#graph-tabs').onkeydown=event=>{
  focusPanel((activePanel+offsets[event.key]+graphCount)%graphCount);
  showGraphControl('graph-settings-body');$('#graph-tabs [aria-selected="true"]').focus();
 };
-function focusPanel(index){graphVisibleRow=Math.floor(index/2);if(index===activePanel){scheduleGraphViewport();return;}rememberPanel();activePanel=index;restorePanelControls();renderGraph();}
+function focusPanel(index){graphVisibleRow=Math.floor(index/graphsPerRow());if(index===activePanel){scheduleGraphViewport();return;}rememberPanel();activePanel=index;restorePanelControls();renderGraph();}
 
 function changePanelMetric(index,metricId,view=''){if(index===activePanel)rememberPanel();const metric=current().metrics.find(m=>m.id===Number(metricId));panels[index]=newPanel(metric);
  if(view==='weekly'||view==='dated'){panels[index].type='line';panels[index].weightAxis=view==='dated'?'date':'week';panels[index].xtitle=view==='dated'?'Date':'Week';panels[index].trend='mean';}
@@ -498,7 +505,9 @@ $('#account-password-form').onsubmit=async e=>{e.preventDefault();if($('#account
 $('#new-user').onsubmit=async e=>{e.preventDefault();try{await api('/users','POST',{username:$('#new-username').value,password:$('#new-password').value,role:$('#new-role').value});$('#new-password').value='';await renderUsers();notice('User account created.')}catch(e){notice(e.message)}};
 let importKind='meta';const importDrafts={meta:null,facs:null},emptyImportMarkup=$('#mapping').innerHTML;
 function renderImportKind(){
- const facs=importKind==='facs';
+ const facs=importKind==='facs',masld=importKind==='masld';
+ $('#import-panel').hidden=masld;$('#masld-panel').hidden=!masld;$('#template').hidden=masld;
+ if(masld)window.MasldImport?.refresh();
  $('#import-description').textContent=facs?'Import gate-level FACS results.':'Import mouse metadata and general measurements.';
  $('#import-kind-help').textContent=facs?'Upload FlowJo Count / Frequency / MFI Excel summaries, or a table with one gate result per column. Review organ, full gate path, parent gate and denominator. Raw .fcs files and .wsp workspaces belong in the FACS menu.':'Upload mouse IDs, groups, Exp and diet information alongside measurements such as body weight, OGTT, ITT and histology. Choose metadata-only registration to add mice before measurements are available.';
  $('#import-upload-help').textContent=facs?'For FlowJo Excel, select the correct sheet/table and confirm sample-to-mouse mapping. For custom tables, define each metric and its units; Frequency must specify its parent population.':'Use column headers in the first row. Map OGTT_0, OGTT_15, etc. to one metric with different timepoints. Convert formulas to values in a copy before uploading.';
@@ -507,6 +516,7 @@ function renderImportKind(){
  $('#import-current-file').textContent=stage?'Selected file: '+(stage.display_filename||'Uploaded file')+' · measurements not saved':'';
  for(const button of document.querySelectorAll('[data-import-kind]')){const active=button.dataset.importKind===importKind;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;}
  $('#import-panel').setAttribute('aria-labelledby','import-'+importKind+'-tab');updateMetadataMode();
+ if(masld){$('#import-description').textContent='Import MASLD experiment workbooks with a full review before saving.';$('#import-kind-help').textContent='Select up to 10 Exp files. Review missing values, unresolved IDs, duplicates, conflicts and source coverage. Existing measurements are never overwritten.';$('#import-upload-help').textContent='Original workbooks, formulas and source cells are preserved. Only validated new observations can be saved.';}
 }
 function selectImportKind(kind){
  if(busy||kind===importKind)return;
@@ -515,7 +525,7 @@ function selectImportKind(kind){
  if(draft)[...$('#mapping').querySelectorAll('input,select,textarea')].forEach((el,i)=>{el.value=draft.controls[i].value;if(el.type==='checkbox')el.checked=draft.controls[i].checked;});
  $('#mapping').hidden=!stage;$('#file').value='';window.refreshFileControls?.();$('#sheet').onchange=changeImportSheet;invalidateImportReview();$('#validate-import').onclick=validateImport;$('#commit-import').onclick=commitImport;renderImportKind();
 }
-for(const button of document.querySelectorAll('[data-import-kind]')){button.onclick=()=>selectImportKind(button.dataset.importKind);button.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();selectImportKind(importKind==='meta'?'facs':'meta');document.querySelector('[data-import-kind="'+importKind+'"]').focus()}}}
+for(const button of document.querySelectorAll('[data-import-kind]')){button.onclick=()=>selectImportKind(button.dataset.importKind);button.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const kinds=['meta','facs','masld'];selectImportKind(kinds[(kinds.indexOf(importKind)+(e.key==='ArrowRight'?1:2))%3]);document.querySelector('[data-import-kind="'+importKind+'"]').focus()}}}
 renderImportKind();
 function importFieldError(field, message, text) {
  const input=$(field), hint=$(message);

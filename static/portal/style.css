@@ -174,3 +174,49 @@ dialog::backdrop { background: #18202833; backdrop-filter: blur(4px); }
 @media(prefers-reduced-transparency:reduce) {
   .workspace-header, #native-nav, .home-card { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+#account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 1100px), (max-width: 1400px) and (pointer: coarse) {
+  .workspace-header {
+    grid-template-columns: minmax(0,1fr) auto;
+    padding: 8px clamp(14px, 3vw, 28px);
+    gap: 6px 12px;
+  }
+  .account, .workspace-header:has(#native-nav[hidden]) .account { grid-area: 1 / 2; }
+  #native-nav {
+    grid-area: 2 / 1 / 3 / -1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  #native-nav button:focus-visible { outline-offset: -3px; }
+  #native-nav button, .platform-menu > summary, #platform-nav button,
+  .language-bar select, .authbox input, .authbox button { min-height: 44px; }
+  #platform-nav {
+    left: auto; right: 0;
+    background: #fff;
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #account-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #account-actions #account { grid-column: 1 / -1; padding: 0 10px; white-space: normal; overflow-wrap: anywhere; }
+  .authbox input, .language-bar select { font-size: 16px; }
+}
+@media (min-width: 680px) and (max-width: 1024px) {
+  #home { padding: 18px; }
+  .home-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+  .home-card { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 116px auto; gap: 12px 4px; padding: 16px; }
+  .platform-art { grid-column: 1 / -1; width: 108px; height: 108px; }
+  .card-title { font-size: 16px; }
+}
+@media (max-width: 679px) {
+  .workspace-header .brand { font-size: 18px; line-height: 1.2; }
+  .workspace-header .brand img { width: 48px; height: 48px; }
+  .workspace-header { min-height: 60px; }
+  #home { padding: 8px 12px; }
+  .home-card { grid-template-columns: 64px minmax(0,1fr) auto; gap: 12px; padding: 14px; }
+  .platform-art { width: 64px; height: 64px; }
+  .authbox { margin-block: clamp(12px,6dvh,48px); padding: 24px; }
+}

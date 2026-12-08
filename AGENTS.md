@@ -1,3 +1,52 @@
+# MASLD Workbook Import — 2026-12-08
+
+- 사용자 요청으로 `Import → MASLD Workbook`을 추가했다. Exp N.xlsx 1–10개를 함께 분석하고 신규 값/신규 결측/동일 중복/충돌/확인 필요를 미리보기에서 구분한다. 전체 JSON, 원본 파일·시트·셀·수식·서식·배율·미추출 숫자 셀 범위를 확인할 수 있다. 상세 동작은 [MASLD Import 안내](docs/masld-import.md).
+- 기존 polish_masld 추출기를 메모리 API로 분리하고 현재 DB roster를 주입한다. 웹 경로는 183마리 고정 가정을 사용하지 않는다. 기존 CLI는 유지한다. Histology 헤더 이동을 감지하며, 불확실한 ID/날짜/단위/수식/주석과 값 충돌은 보류한다. 기존에 확정된 MASLD 패널 Count 정의는 유지한다.
+- 미리보기는 측정값·명단을 변경하지 않는다. 업로드 원본만 기존 pending uploads에 보존한다. 저장은 사용자 사유와 부분 저장 확인을 요구하며, 신규 검증 관측값 및 명시적 결측만 단일 트랜잭션으로 추가한다. 동일 중복은 건너뛰고 충돌을 덮어쓰지 않는다. 저장 직전에 원본/명단/관측값 상태를 재검사하여 stale review를 거부한다.
+- 보류 항목을 화면에서 강제 승인하거나 단위를 추정하는 기능은 없다. 원본 또는 명단을 정정한 뒤 재업로드하여 검토한다. 지원하지 않는 표와 이미지도 원본 바이트에 보존하며 자동으로 새로운 데이터 분류/Gating 이미지를 생성하지 않는다. 미매핑 숫자 셀에는 ID·날짜·헤더도 포함되므로 모두 누락 측정값으로 해석하지 않는다.
+- Python Import/HTTP/보안 회귀 36개, 기존 JS 차트/언어 회귀 29개 통과. 실제 제공된 10개 XLSX의 브라우저 분석·필터·원본 상세·한영 전환·JSON 전체 다운로드 및 1920/1280/1100/600px 화면 확인. 별도 테스트 DB에서 검토 가능 관측값 4,679개 저장 후 기존 값과 명단 불변 확인. 이 수는 테스트 당시 파일/로컬 DB 복사본 기준이며 운영 집계가 아니다.
+- 원본 연구 파일·프로젝트 기존 DB·계정·기존 수정사항은 보존했다. 코드 배포 allowlist와 정적 경로만 확장했다. Git commit/push, 운영 배포 및 기존 서비스 재시작은 수행하지 않았다.
+
+# 최신 작업 인계 — 2026-11-30
+
+이 절은 아래 날짜별 기록보다 우선하는 **현재 상태 요약**이다. 과거 변경 이력은 삭제하지 않는다. 문서 작성 작업에서는 코드·연구 데이터·계정·운영 서버를 변경하지 않았다.
+
+## 위치와 먼저 읽을 문서
+
+- 현재 프로젝트: `/Users/paul/WorkInProgress/nplab_mouse_sanctuary`. 이전 `nplab_mouse_web` 경로를 실행 루트로 사용하지 않는다.
+- [파일별 상세 위치·내용·작업 진입점](docs/file-map.md)
+- [현재 실제 ERD와 SQL 밖 저장소](docs/database-erd-current.md), [핵심 그림](docs/database-erd-core.svg), [전체 Mermaid 원본](docs/database-erd-full.mmd)
+- 로컬 전체 파일 목록: `outputs/project-file-inventory-20261130.tsv` (원본·백업까지 파일별 기록; Git 제외).
+- [운영 배포](docs/github-deployment.md), [백업·복원](docs/backup-and-restore.md). Portal 작업 시 형제 Hub의 AGENTS/STATUS도 읽는다.
+
+## 분석 결과와 데이터 모델
+
+- 실제 SQLite는 18테이블/19외래키. `mice × metrics → measurements`가 중심이다. 관측값 UNIQUE는 `(mouse_id, metric_id, timepoint, replicate)`이며 NULL 결측과 0을 구별한다.
+- 손그림의 Metabolic outcome / Histology / Flow cytometry / qPCR는 메뉴 분류다. 별도의 Category/Organ/Panel/Pathway/Gene 테이블이 없다. organ/gate는 metrics 컬럼, panel/pathway는 identity JSON 등으로 표현한다. 수치가 있는 항목을 선택기에 노출한다.
+- Gating은 strategy_sources → strategy_images. FCS 원본·미러·분석 산출물은 DB 참조와 파일 저장소를 함께 백업해야 한다. experiment_files.mouse_id와 events.entity_id는 SQL FK가 아니다.
+- Infection은 `data/survival/infection.json`에 별도 저장하며 main mice 테이블과 SQL JOIN된 데이터가 아니다. Portal 언어 설정은 별도 preferences SQLite, 개인 Graph 초안은 브라우저 localStorage, 공유 presets는 main DB다.
+- 2026-11-30 로컬 읽기 전용 확인: mice 183, 유효한 value가 있는 measurements의 distinct mouse_id 182. 과거 134/49 집계는 최신 값이 아니다. 운영 집계는 이번 작업에서 확인하지 않았다.
+
+## MASLD·Infection 확정 규칙
+
+- MASLD 통합 기준은 Mouse-info.xlsx의 183마리와 masld_projectdata의 11개 원본. 원본값·셀·이미지·출처를 보존한다. 기존 계정/비밀번호·운영 데이터는 사용자 요청 범위 밖에서 변경하지 않는다.
+- 원래 group 표기는 보존하고 표시에는 experiment/diet/weeks를 사용한다. Reversal Chow=RC, Alternate Day Fasting=ADF, Time Restricted Feeding=TRF; TRF 6:18은 feeding 6h/fasting 18h. 설명 필드를 함께 보존한다.
+- H2/H3는 각각 20마리의 별도 감염 실험. 붉은 체중 셀은 사망, 그 외는 확인된 마지막 관찰 시점에 censor. 체중 80% 임계값이나 빈 셀로 사망을 추정하지 않는다. dpi=days post infection, 주령 weeks와 다르다.
+- 제공된 대응표의 Perakakis ID 209–221 총 13마리를 연결. 표시 우선순위는 Perakakis ID, 없으면 HH1 ID이다. H2/H3 전체20마리를 명단·상세·CSV에 표시하며 Match 열은 없다. 이전의 HH 숨김/미등록 정책은 폐기됐다.
+- 221↔HH1-02155는 사용자 확인으로 WD·8 dpi. 원본의 CD·12 dpi 문구는 원본/정정 이력으로 보존한다. 209의 명단 16 dpi로 기존 마지막 체중14 dpi나 censor 시점을 임의 연장하지 않는다.
+- 생존 분석은 Kaplan–Meier 및 실험별 CD vs WD log-rank(1 df). H2 p≈0.004201235, H3 p≈0.001184048는 당시 고정 데이터의 R 교차 검증값이며 데이터가 바뀌면 다시 계산한다. ANOVA/Tukey를 생존 검정에 쓰지 않는다.
+- 2026-11-19에는 JSON과 해시 이름 원본 XLSX3개를 SSH/SCP로 운영에 별도 전송하고 SHA256 검증했다. GitHub에는 연구 데이터를 올리지 않는다. 이는 당시 전송 기록이며 오늘 운영 파일과 동일하다고 재검증한 것은 아니다.
+
+## 최종 UI·작업 규칙
+
+- 일반 그래프/서바이벌 선택 복원: 계정별 초안, Infection 모드·H2/H3·선택 group/dpi 복원. 로그아웃의 초안 삭제 경로와 일치해야 한다.
+- Y축 잘못된 입력은 안내만 표시하고 마지막 정상 그래프·설정 유지. cfg가 거절된 범위를 autosave/export/preset에 저장하지 않도록 한다.
+- 기존 디자인 수치와 드래그/클릭·glass·반응형 규약은 아래 재사용 디자인 절을 따른다. 과학 그래프에는 blur를 적용하지 않는다.
+- 빌드/배포 상태를 추정하지 않는다. main push는 배포를 트리거할 수 있고 운영 DB는 별도다. 명시 요청 없이 commit/push/서비스 재시작/운영 배포하지 않는다.
+- 이번 문서 작업 시작 시 AGENTS.md와 static의 app/index/style 및 Portal 파일에 기존 수정이 있었다. 해당 수정은 보존했다. 과거 테스트 통과 기록은 새 코드의 테스트 결과가 아니다.
+
+---
+
 # 재사용 디자인 규약 — 2026-11-11 확정
 
 이 절은 다른 페이지를 만들거나 기존 UI를 수정할 때 따르는 **현재 디자인 기준**이다. 아래의 날짜별 기록은 변경 이력이다. 과거의 8px/14px 카드, 강한 Help blur, 페이지별 Help 배치 등은 최종 기준이 아니다. 뒤에 있는 「2026-11-09 폴더 정리」 제한은 당시 폴더 정리 작업에 한정되며, 사용자가 요청한 UI 개발을 금지하는 전역 규칙이 아니다.
@@ -728,3 +777,17 @@ Removed the Data page's obsolete Original roster link to /api/source/seed, which
 - Validate minimum/maximum before render/commit: reject incomplete or nonfinite numbers, max≤min, bar range excluding zero and data/error-bar range violations. Inline EN/KO status with aria-invalid/aria-describedby explains the problem while keeping prior graph.
 - cfg() uses the active panel's last accepted axis bounds while the input is invalid; autosave/presets/export cannot persist rejected bounds. Valid correction clears feedback; restoring another panel clears transient invalid state. Scientific renderer safeguards remain unchanged.
 - Browser example-data checks passed: invalid min/max retain rendered graph and saved bounds, clearing max restores auto, valid negative minimum renders, no browser errors. Development only; no production deployment.
+
+## NPLab Portal 운영 및 인계 · 2026-11-20
+
+alwaysdata 운영 루트는 Portal 로그인/게이트다. 현재 세 카드 중 Mouse Sanctuary만 접근 가능하다. 운영 화면은 이 저장소의 `static/portal/`, 인증·허용 경로는 `scripts/app/server.py`, 배포 파일 목록은 `scripts/deployment/alwaysdata.py`에서 관리한다. main push가 운영 배포를 트리거한다. 작업 전 [운영 배포 안내](docs/github-deployment.md)를 확인한다.
+
+맥미니에 형제 프로젝트가 있으면 [Hub 작업 지침](../nplab_hub_home/AGENTS.md)과 [현재 상태 및 재현 절차](../nplab_hub_home/handoff/STATUS.md)를 함께 읽는다. 운영 확인 빌드는 1049f26이다. alwaysdata → 맥미니 Single Cell은 로컬 분리 시뮬레이션까지 통과했고 외부 경로는 미검증이다. 운영 DB·연구 데이터는 코드 배포와 분리한다.
+
+
+## 2026-12-04 - Lab context retrieval and Home integration
+
+- Added `scripts/app/lab_assistant.py` for bilingual lexical retrieval of a curated JSON snapshot. The ignored `data/lab-assistant/catalog.json` has 36 research records from 30 meeting text files, snapshot 2026-12-04. Afthab is external. Private supervision, personnel and authorship discussions are excluded; originals unchanged.
+- Initial standalone `/lab-assistant/` search preview requires `--lab-assistant-catalog`, loopback binding and authentication. Disabled by default and in hosted mode; separate preview cookie. Research data and preview assets are not added to the production deployment allowlist.
+- The user superseded that standalone UI with Home -> Lab Assistant in sibling `nplab_hub_home`. Do not present transcript lists as the final requested chatbot. The Home adapter uses this retrieval engine, but requires a connected model to answer. Its initial summary-as-answer fallback was removed after user-reported irrelevant answers.
+- Retrieval/access tests and existing account/security tests passed. Existing dirty static files were preserved. No production restart/deploy, commit/push, or existing DB/account mutation.

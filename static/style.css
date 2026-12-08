@@ -500,3 +500,36 @@ footer{gap:8px 20px;overflow-wrap:anywhere}
 .survival-point-overview{padding-bottom:14px;border-bottom:1px solid #cbd1d7}.survival-mouse-info{padding:14px 0;border-bottom:1px solid #dce1e5}.survival-mouse-info:last-child{border-bottom:0}.survival-mouse-info strong{font-size:12px}
 #infection-view [data-tip]{cursor:default}#infection-view [data-tip][aria-pressed="true"]>circle:first-child{stroke:#647b94;stroke-width:2;fill:#647b9415}
 @media(max-width:800px){#infection-view #survival-content{grid-template-columns:minmax(0,1fr)}.survival-inspector{max-height:360px}}
+
+@media (max-width: 700px) {
+  #home-summary, #figure, #strategy-dialog .strategy-layout { grid-template-columns: minmax(0,1fr); }
+  #strategy-dialog .strategy-list { max-height: 180px; }
+  #strategy-dialog .strategy-main { min-height: 320px; }
+  #global-colors { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .graph-pair-nav button { width: 44px; height: 44px; }
+  #graphs .graph-control-body { max-height: none; overflow: visible; }
+  #graphs .controls { max-height: none; }
+}
+@media (pointer: coarse) {
+  #workspace > header nav button, #graphs .graph-toolbar button,
+  #graphs .graph-count-control select { min-height: 44px; }
+  #graphs .graph-toolbar button, #graphs .graph-count-control select { font-size: 12px; }
+}
+/* MASLD workbook preview shares the existing Import surfaces and controls. */
+.masld-actions,.masld-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}
+.masld-filters label{flex:1;min-width:180px}
+.masld-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.masld-summary>div,.masld-save{border:1px solid var(--glass-line,#c0c7ce);border-radius:var(--radius-inset,16px);padding:16px;background:#ffffffa8}
+.masld-summary span{display:block;color:#444;font-size:13px}
+.masld-summary strong{display:block;font-size:24px;margin-top:8px}
+#masld-coverage{padding:16px;border:1px solid #c0c7ce;border-radius:var(--radius-panel,24px);margin-bottom:16px}
+#masld-table{max-height:620px}
+#masld-table td{vertical-align:top;max-width:440px;overflow-wrap:anywhere}
+#masld-table details{min-width:180px}
+#masld-table pre{max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#masld-issues{max-height:320px;margin-top:12px}
+.masld-status{display:inline-block;font-size:12px;border-radius:999px;padding:4px 8px;background:#eef0f2;color:#292b2e}
+.masld-conflict,.masld-review{background:#fff1df;color:#713d00}
+.masld-save{margin-top:16px}
+#masld-panel .inline{display:flex;align-items:flex-start;gap:10px}
+#masld-panel .inline input{width:auto;flex-shrink:0;margin-top:4px}

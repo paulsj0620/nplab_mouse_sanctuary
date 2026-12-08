@@ -1,7 +1,8 @@
 """Read-only MASLD extraction. Never opens a database or writes source workbooks.
 
-Produces a JSON intermediate for the audited XLSX builder. Mouse-info is the
-authoritative roster; ambiguous units, dates and IDs remain review records.
+The CLI uses Mouse-info as its roster and writes a JSON intermediate. The web
+import supplies the current DB roster to extract(); ambiguous units, dates and
+IDs remain review records.
 """
 import argparse, collections, datetime as dt, hashlib, json, math, re
 from pathlib import Path
@@ -26,25 +27,28 @@ def diet(v):
 def digest(v):return hashlib.sha256(json.dumps(v,ensure_ascii=False,sort_keys=True,default=str).encode()).hexdigest()[:16]
 
 
-def run(root, output):
-    files=sorted(root.glob('*.xlsx')); hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-    books={p.name:openpyxl.load_workbook(p,data_only=False) for p in files}
-    cached={p.name:openpyxl.load_workbook(p,data_only=True) for p in files}
-    roster={}; aliases=collections.defaultdict(set); reviews=[]; defs={}; records=[]; used=set(); links=[]
+def experiment(filename):
+    match=re.fullmatch(r'Exp\s*(\d+)\.xlsx', filename, re.I)
+    return 'Exp'+str(int(match[1])) if match else ''
+
+
+def extract(books, cached, roster, sources=None, archive_cells=True):
+    """Extract in memory. Inputs are never saved; caller supplies the current roster."""
+    roster={str(k):{**v,'experiment':re.sub(r'\s+','',text(v.get('experiment')))} for k,v in roster.items()}
+    aliases=collections.defaultdict(set);reviews=[];defs={};records=[];used=set();links=[]
     def issue(code,f,s,a,detail,mouse='',action='Confirm before import'):
         reviews.append(dict(issue_id='R'+str(len(reviews)+1).zfill(5),code=code,mouse_id=mouse,source_file=f,sheet=s,cell=a,detail=detail,action=action,resolution=''))
-    def val(f,s,r,c):return books[f][s].cell(r,c).value
-    rs=books['Mouse-info.xlsx'].active
-    for offset in (0,6):
-        exp=''
-        for r in range(2,rs.max_row+1):
-            if rs.cell(r,offset+1).value:exp=re.sub(r'\s+','',text(rs.cell(r,offset+1).value))
-            mid=rs.cell(r,offset+2).value
-            if not isinstance(mid,(int,float)):continue
-            mid=str(int(mid));raw=text(rs.cell(r,offset+3).value);week=re.search(r'(\d+)\s*weeks',raw)
-            assert mid not in roster, 'Duplicate authoritative roster ID'
-            roster[mid]=dict(mouse_id=mid,experiment=exp,diet=diet(raw),weeks=int(week[1]) if week else None,group=raw,notes=text(rs.cell(r,offset+4).value),source_file='Mouse-info.xlsx',source_sheet=rs.title,source_cell=rs.cell(r,offset+2).coordinate)
-    assert len(roster)==183 and set(roster)==set(map(str,range(1,184)))
+    expected=('Description - Experiment','Available Material for future','Metabolic Biochemical outcomes','Liver Histology and genes','FACS panels Liver','FACS panels Gut','Neutrophil panels')
+    inventories=[]
+    for f,w in books.items():
+        if f=='Mouse-info.xlsx':continue
+        for sn in expected:
+            if sn not in w:
+                issue('MISSING_SHEET',f,sn,'','Expected sheet is absent; nothing extracted from it.')
+                w.create_sheet(sn);cached[f].create_sheet(sn)
+        for s in w:
+            cells=[c for row in s for c in row if c.value is not None]
+            inventories.append(dict(source_file=f,sheet=s.title,nonempty_cells=len(cells),formula_cells=sum(c.data_type=='f' for c in cells)))
     # Only explicit Perakakis ID / Pyret rows establish cross-identifiers.
     alias_rows=[]
     for f,w in books.items():
@@ -52,7 +56,7 @@ def run(root, output):
         s=w['Available Material for future']
         for row in s:
             mid=row[0].value;pyret=text(row[1].value)
-            if isinstance(mid,(int,float)) and pyret.startswith('HH1-'):
+            if isinstance(mid,(int,float)) and not isinstance(mid,bool) and float(mid).is_integer() and pyret.startswith('HH1-'):
                 mid=str(int(mid))
                 if mid in roster:
                     aliases[pyret].add(mid)
@@ -61,10 +65,12 @@ def run(root, output):
         if len(ids)>1:issue('ALIAS_CONFLICT','','',alias,','.join(sorted(ids)))
     def resolve(raw,exp):
         s=text(raw)
-        if s in aliases:return next(iter(aliases[s])) if len(aliases[s])==1 else None
+        if s in aliases:
+            ids={k for k in aliases[s] if roster[k]['experiment']==exp}
+            return next(iter(ids)) if len(ids)==1 else None
         m=re.fullmatch(r'(?:Liver|Gut|Spleen)[_ -](\d+)(?:\.fcs)?',s,re.I)
         if not m:m=re.search(r'-(\d+)_Unmixed\.fcs$',s,re.I)
-        if m:return m[1] if m[1] in roster else None
+        if m:return m[1] if m[1] in roster and roster[m[1]]['experiment']==exp else None
         if re.fullmatch(r'\d+(?:\.0)?',s):
             k=str(int(float(s)))
             if k in roster and roster[k]['experiment']==exp:return k
@@ -73,11 +79,11 @@ def run(root, output):
     cage_map=collections.defaultdict(set);ear_map=collections.defaultdict(set)
     for f,w in books.items():
         if 'Metabolic Biochemical outcomes' not in w:continue
-        exp=f.replace('.xlsx','').replace(' ','');s=w['Metabolic Biochemical outcomes']
+        exp=experiment(f);s=w['Metabolic Biochemical outcomes']
         for row in s:
             if len(row)<4:continue
             alias=text(row[1].value);cage=text(row[3].value);ear=row[2].value
-            if alias.startswith('HH1-') and cage.startswith('EHH1-'):
+            if alias.startswith('HH1-') and re.fullmatch(r'EHH1-\d+',cage):
                 mid=resolve(alias,exp)
                 if mid:
                     cage_map[(exp,int(cage.split('-')[-1]),text(ear))].add(mid)
@@ -107,7 +113,7 @@ def run(root, output):
         records.append(rec);used.add((f,s,cell.coordinate))
     for f,w in books.items():
         if f=='Mouse-info.xlsx':continue
-        exp=f.replace('.xlsx','').replace(' ','')
+        exp=experiment(f)
         ds=w['Description - Experiment'];title=text(ds['A8'].value)
         if re.sub(r'\D','',title)!=re.sub(r'\D','',exp):issue('EXPERIMENT_TITLE_MISMATCH',f,ds.title,'A8',title+'; file '+exp,action='Roster experiment retained')
         for sn in ['FACS panels Liver','FACS panels Gut']:
@@ -135,14 +141,16 @@ def run(root, output):
                     if stat=='Count':den='Calculated cells per microlitre (user confirmed 2026-11-10)'
                     add(f,sn,r,c,mid,'Flow cytometry',name,{'Count':'cells/µL','MFI':'a.u.','Frequency':'%'}[stat],organ,panel,gate,den,raw_id=b,hold=hold,header=h)
         s=w['Liver Histology and genes']
-        for r in range(9,s.max_row+1):
+        hist_headers=[r for r in range(1,s.max_row+1) if 'PSR' in text(s.cell(r,3).value).upper() and any(x in text(s.cell(r,4).value).upper() for x in ('HE','H&E'))]
+        hr=hist_headers[0] if len(hist_headers)==1 else None
+        for r in range((hr+1) if hr else s.max_row+1,s.max_row+1):
             raw=s.cell(r,1).value
             if not isinstance(raw,(int,float)):continue
             mid=resolve(raw,exp)
-            for c,name in [(3,'PSR'),(4,'HE')]:add(f,s.title,r,c,mid,'Histology',name,'%',organ='Liver',raw_id=raw,header=text(s.cell(8,c).value))
+            for c,name in [(3,'PSR'),(4,'HE')]:add(f,s.title,r,c,mid,'Histology',name,'%',organ='Liver',raw_id=raw,header=text(s.cell(hr,c).value))
             for c in range(6,s.max_column+1):
-                h=text(s.cell(8,c).value)
-                if h:add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,header=h)
+                h=text(s.cell(hr,c).value)
+                if h:add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,hold='' if any('fold change' in text(cell.value).lower() for row in s.iter_rows(max_row=hr) for cell in row) else 'QPCR_UNIT_REQUIRES_REVIEW',header=h)
         s=w['Neutrophil panels'];organ='';headers={}
         for r in range(1,s.max_row+1):
             title=text(s.cell(r,2).value).lower()
@@ -158,6 +166,7 @@ def run(root, output):
         weight_headers=[r for r in range(1,s.max_row+1) if text(s.cell(r,2).value)=='ID' and text(s.cell(r,3).value)=='Lab-ID']
         last_date=None
         for hr in weight_headers:
+            last_date=None
             for c in range(5,s.max_column+1):
                 hv=s.cell(hr,c).value;h=text(hv);hold='';timepoint='endpoint';name='';unit='';organ=''
                 if isinstance(hv,dt.datetime):
@@ -203,7 +212,8 @@ def run(root, output):
             if not pyrets:
                 if exp=='Exp2':mid=resolve(raw,exp)
                 elif exp in ('Exp3','Exp4') and (isinstance(raw,str) and '/' in raw or exp=='Exp4' and test!='ITT'):
-                    n=int(float(text(raw).split('/')[0]));mid=resolve('HH1-'+str(n).zfill(5),exp)
+                    try:n=int(float(text(raw).split('/')[0]));mid=resolve('HH1-'+str(n).zfill(5),exp)
+                    except (ValueError,TypeError):mid=None
                 elif exp=='Exp4':
                     candidates=ear_map[(exp,diet(vals[1]),text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
                 elif exp in ('Exp6','Exp7'):
@@ -231,7 +241,7 @@ def run(root, output):
             for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header']))
     # Complete cell archive: annotations, formula text and out-of-roster material are retained.
     source_cells=[]
-    for f,w in books.items():
+    for f,w in (books.items() if archive_cells else []):
         for s in w:
             for row in s:
                 for cell in row:
@@ -243,19 +253,56 @@ def run(root, output):
     for rec in consolidated:
         if not rec['mouse_id']:unresolved[(rec['source_file'],rec['raw_id'])].append(rec)
     for (f,raw_id),rs in unresolved.items():
-        issue('UNRESOLVED_MOUSE_ID',f,rs[0]['source_sheet'],rs[0]['source_cell'],f'Source ID {raw_id}; {len(rs)} observations',action='Provide an explicit mapping to the 183-mouse roster, or confirm out of scope')
+        issue('UNRESOLVED_MOUSE_ID',f,rs[0]['source_sheet'],rs[0]['source_cell'],f'Source ID {raw_id}; {len(rs)} observations',action='Provide an explicit mapping to the current mouse roster, or confirm out of scope')
     for f,w in books.items():
         if 'Available Material for future' not in w:continue
-        exp=f.replace('.xlsx','').replace(' ','')
+        exp=experiment(f)
         wrong=[r[0].value for r in w['Available Material for future'] if isinstance(r[0].value,(int,float)) and str(int(r[0].value)) in roster and roster[str(int(r[0].value))]['experiment']!=exp]
         if wrong:issue('MATERIAL_ROSTER_FROM_OTHER_EXPERIMENT',f,'Available Material for future','',f'{len(wrong)} IDs belong to another experiment in Mouse-info; copied roster suspected')
-    summary=dict(roster_count=len(roster),source_files=len(files),source_observations=len(records),consolidated_observations=len(consolidated),exact_duplicates_merged=duplicates,status_counts=dict(counts),metric_count=len(defs),source_cell_count=len(source_cells),review_count=len(reviews),roster_scope='Mouse-info.xlsx only; exactly 183 mice',production_uploaded=False)
-    result=dict(summary=summary,mice=list(roster.values()),aliases=alias_rows,metrics=list(defs.values()),measurements=consolidated,provenance=links,review=reviews,sources=[dict(file=p.name,path=str(p.resolve()),sha256=hashes[p.name],bytes=p.stat().st_size) for p in files],source_cells=source_cells)
-    for p in files:assert hashlib.sha256(p.read_bytes()).hexdigest()==hashes[p.name], 'Source changed during extraction'
+    summary=dict(roster_count=len(roster),source_files=len(books),source_observations=len(records),consolidated_observations=len(consolidated),exact_duplicates_merged=duplicates,status_counts=dict(counts),metric_count=len(defs),source_cell_count=len(source_cells),review_count=len(reviews),roster_scope='Provided authoritative roster',production_uploaded=False)
+    result=dict(summary=summary,mice=list(roster.values()),aliases=alias_rows,metrics=list(defs.values()),measurements=consolidated,provenance=links,review=reviews,sources=sources,source_cells=source_cells)
+    for entry in inventories:
+        f,sn=entry['source_file'],entry['sheet']
+        extracted=[r for r in records if r['source_file']==f and r['source_sheet']==sn]
+        entry['observations']=len(extracted)
+        entry['status']='extracted' if extracted else ('empty' if not entry['nonempty_cells'] else 'reference')
+        if sn not in ('Description - Experiment','File processing history','Available Material for future'):
+            unhandled=[c.coordinate for row in books[f][sn] for c in row if (c.data_type=='f' or isinstance(c.value,(int,float))) and (f,sn,c.coordinate) not in used]
+            entry['unmapped_numeric_count']=len(unhandled)
+            entry['unmapped_numeric_cells']=unhandled
+            if unhandled:
+                # This includes identifiers/timepoint headers. It is coverage evidence, not a claim that every cell is a lost measurement.
+                issue('UNMAPPED_NUMERIC_CELLS',f,sn,','.join(unhandled[:12]),f'{len(unhandled)} numeric/formula cells not mapped as observations (may include IDs, dates and headers). Inspect source coverage.')
+    result['coverage']=inventories
+    result['summary']['review_count']=len(reviews)
     assert len(records)==len(consolidated)+duplicates
-    assert all(not r['mouse_id'] or r['mouse_id'] in roster for r in consolidated)
-    output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(result,ensure_ascii=False,default=str,allow_nan=False))
-    print(json.dumps(summary,indent=2))
+    return result
+
+
+def run(root, output):
+    files=sorted(root.glob('*.xlsx'));hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    books={p.name:openpyxl.load_workbook(p,data_only=False) for p in files}
+    cached={p.name:openpyxl.load_workbook(p,data_only=True) for p in files}
+    roster={}
+    rs=books['Mouse-info.xlsx'].active
+    for offset in (0,6):
+        exp=''
+        for r in range(2,rs.max_row+1):
+            if rs.cell(r,offset+1).value:exp=re.sub(r'\s+','',text(rs.cell(r,offset+1).value))
+            mid=rs.cell(r,offset+2).value
+            if not isinstance(mid,(int,float)):continue
+            mid=str(int(mid));raw=text(rs.cell(r,offset+3).value);week=re.search(r'(\d+)\s*weeks',raw)
+            if mid in roster:raise ValueError('Duplicate authoritative roster ID: '+mid)
+            roster[mid]=dict(mouse_id=mid,experiment=exp,diet=diet(raw),weeks=int(week[1]) if week else None,group=raw,notes=text(rs.cell(r,offset+4).value),source_file='Mouse-info.xlsx',source_sheet=rs.title,source_cell=rs.cell(r,offset+2).coordinate)
+    try:
+        sources=[dict(file=p.name,path=str(p.resolve()),sha256=hashes[p.name],bytes=p.stat().st_size) for p in files]
+        result=extract(books,cached,roster,sources)
+        for p in files:
+            if hashlib.sha256(p.read_bytes()).hexdigest()!=hashes[p.name]:raise ValueError('Source changed during extraction')
+        output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(result,ensure_ascii=False,default=str,allow_nan=False))
+        print(json.dumps(result['summary'],indent=2))
+    finally:
+        for w in [*books.values(),*cached.values()]:w.close()
 
 
 if __name__=='__main__':

@@ -87,14 +87,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(body)
     def token(self):
         cookie=SimpleCookie()
-        try:cookie.load(self.headers.get('Cookie',''));return cookie['lab_session'].value if 'lab_session' in cookie else ''
+        try:cookie.load(self.headers.get('Cookie',''));return cookie[self.server.session_cookie].value if self.server.session_cookie in cookie else ''
         except Exception:return ''
     def body(self):
         if not self.headers.get('Content-Type','').startswith('application/json'):raise Problem('A JSON request is required.',415)
         try:n=int(self.headers.get('Content-Length','0'))
         except ValueError:raise Problem('Invalid request length')
         path=urlparse(self.path).path
-        limit=15*1024*1024 if path in ('/api/upload','/api/strategies/upload') else (16384 if path in ('/api/login','/api/setup') else 2*1024*1024)
+        limit=15*1024*1024 if path in ('/api/upload','/api/strategies/upload') else (16384 if (path in ('/api/login','/api/setup') or path.startswith('/api/lab-assistant/')) else 2*1024*1024)
         if n<=0 or n>limit:raise Problem('Check the request size.',413)
         try:d=json.loads(self.rfile.read(n))
         except Exception:raise Problem('Invalid JSON')
@@ -103,6 +103,16 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self):
         if self.server.allowed_networks and not any(ipaddress.ip_address(self.client_address[0]) in network for network in self.server.allowed_networks):raise Problem('Access is restricted to the permitted laboratory network.',403)
         store=self.server.store;path=unquote(urlparse(self.path).path)
+        if path.startswith('/lab-assistant') or path.startswith('/api/lab-assistant'):
+            if self.server.hosted or self.server.lab_assistant is None:
+                raise Problem('Not available on this site.',404)
+            if self.command == 'GET' and path.startswith('/lab-assistant'):
+                assets = {'/lab-assistant/':'lab-assistant.html',
+                          '/lab-assistant/style.css':'lab-assistant.css',
+                          '/lab-assistant/app.js':'lab-assistant.js'}
+                if path not in assets: raise Problem('Not found.',404)
+                asset = ROOT/'static'/assets[path]
+                return self.respond(200,asset.read_bytes(),mimetypes.guess_type(asset.name)[0]+'; charset=utf-8')
         if self.server.hosted and (path in ('/api/setup','/api/source/seed') or path.startswith('/api/fcs/')):
             raise Problem('Not available on this site.',404)
         if self.server.hosted:
@@ -127,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                 asset = ROOT / 'static' / PORTAL_FILES[path]
                 return self.respond(200, asset.read_bytes(), mimetypes.guess_type(asset.name)[0])
         if self.command=='GET' and not path.startswith('/api/'):
-            files={'/':'index.html','/app.js':'app.js','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
+            files={'/':'index.html','/app.js':'app.js','/masld.js':'masld.js','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
             if path not in files:raise Problem('Not found.',404)
             p=ROOT/'static'/files[path];return self.respond(200,p.read_bytes(),mimetypes.guess_type(p.name)[0]+('' if p.suffix=='.png' else '; charset=utf-8'))
         if self.command=='GET' and path=='/api/me':
@@ -152,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 self.server.login_limiter.finish(ticket,success)
             secure='; Secure' if self.server.secure else ''
-            return self.respond(200,public_user(user),cookie=f'lab_session={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200{secure}')
+            return self.respond(200,public_user(user),cookie=f'{self.server.session_cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200{secure}')
         user=store.session(self.token())
         if path.startswith('/api/fcs/') and not fcs_allowed(user):raise Problem('FCS Explorer is currently available to QA accounts only.',403)
         if self.command!='GET':
@@ -166,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(body)!=length:raise Problem('Incomplete upload chunk.',400)
                 offset=int(parse_qs(urlparse(self.path).query).get('offset',['-1'])[0])
                 return self.respond(200,self.server.fcs.append(path.rsplit('/',1)[1],user['id'],offset,body))
-            if self.command=='POST' and path in ('/api/upload','/api/preview','/api/import/review','/api/import','/api/strategies/upload'):
+            if self.command=='POST' and path in ('/api/upload','/api/preview','/api/import/review','/api/import','/api/strategies/upload','/api/masld/review','/api/masld/import'):
                 if not self.server.import_slot.acquire(blocking=False):
                     raise Problem('Another import is being processed. Please try again shortly.',503)
                 try:
@@ -177,12 +187,27 @@ class Handler(BaseHTTPRequestHandler):
                         try:raw=base64.b64decode(d.get('content',''),validate=True)
                         except (ValueError,TypeError,binascii.Error):raise Problem('Invalid workbook content.')
                         return self.respond(201,self.server.strategies.ingest(d.get('filename',''),raw,user['id']))
-                    if path=='/api/upload':return self.respond(201,store.stage(d.get('filename'),d.get('content'),user['id']))
+                    if path=='/api/upload':return self.respond(201,store.stage(d.get('filename'),d.get('content'),user['id'],d.get('kind')))
+                    if path=='/api/masld/review':
+                        from scripts.imports.masld import review
+                        return self.respond(200,review(store,d.get('upload_ids'),user['id']))
+                    if path=='/api/masld/import':
+                        from scripts.imports.masld import commit
+                        return self.respond(201,commit(store,d.get('upload_ids'),user['id'],d.get('review_token'),d.get('reason'),d.get('acknowledge_held') is True))
                     if path=='/api/preview':return self.respond(200,store.preview(d.get('upload_id'),user['id'],d.get('sheet')))
                     if path=='/api/import/review':return self.respond(200,store.review_import(d.get('upload_id'),d.get('mapping',{}),user['id']))
                     return self.respond(201,store.commit_import(d.get('upload_id'),d.get('mapping',{}),user['id'],d.get('reason'),review_token=d.get('review_token'),require_review=True))
                 finally:self.server.import_slot.release()
             d=self.body()
+        if path.startswith('/api/lab-assistant/'):
+            catalog = self.server.lab_assistant
+            if self.command == 'GET' and path == '/api/lab-assistant/catalog':
+                return self.respond(200,catalog.metadata())
+            if self.command == 'GET' and path.startswith('/api/lab-assistant/evidence/'):
+                return self.respond(200,catalog.evidence(path.removeprefix('/api/lab-assistant/evidence/')))
+            if self.command == 'POST' and path == '/api/lab-assistant/search':
+                return self.respond(200,catalog.search(d))
+            raise Problem('Not found.',404)
         if self.command=='GET':
             if path=='/api/survival':
                 source=store.storage_path.parent/'survival'/'infection.json'
@@ -269,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
                     if len(attempts)>=5:raise Problem('Too many password change attempts. Try again in five minutes.',429)
                     self.server.attempts[key]=attempts+[now]
                 result=store.change_password(user['id'],d.get('current_password'),d.get('new_password'))
-                return self.respond(200,result,cookie='lab_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+                return self.respond(200,result,cookie=f'{self.server.session_cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
             if path=='/api/analyze':
                 from scripts.statistics.statistical import analyze_board
                 return self.respond(200,analyze_board(store.snapshot(),d,Problem))
@@ -277,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/logout':
                 import hashlib
                 with store.db() as c:c.execute('DELETE FROM sessions WHERE token=?',(hashlib.sha256(self.token().encode()).hexdigest(),))
-                return self.respond(200,{'ok':True},cookie='lab_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+                return self.respond(200,{'ok':True},cookie=f'{self.server.session_cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
             if path=='/api/login-history':
                 try:before=int(parse_qs(urlparse(self.path).query).get('before',['0'])[0])
                 except ValueError:raise Problem('Invalid history cursor')
@@ -331,10 +356,18 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 class IPv6Server(BoundedHTTPServer):
     address_family = socket.AF_INET6
 
-def make_server(host,port,db,secure=False,allowed_networks=(),*,hosted=False):
+def make_server(host,port,db,secure=False,allowed_networks=(),*,hosted=False,lab_assistant_catalog=None):
+    lab_assistant = None
+    if lab_assistant_catalog is not None:
+        if hosted or host not in ('127.0.0.1', '::1', 'localhost'):
+            raise ValueError('Lab Assistant preview requires a local loopback server.')
+        from scripts.app.lab_assistant import Catalog
+        lab_assistant = Catalog(lab_assistant_catalog)
     server_class = IPv6Server if ':' in host else BoundedHTTPServer
     server=server_class((host,port),Handler);server.daemon_threads=True
     server.hosted = hosted
+    server.lab_assistant = lab_assistant
+    server.session_cookie = 'lab_preview_session' if lab_assistant is not None else 'lab_session'
     server.build_version = build_version()
     server.allowed_networks=tuple(ipaddress.ip_network(n,strict=True) for n in allowed_networks)
     server.secure=secure;server.attempts={};server.rate_lock=threading.Lock()
@@ -356,13 +389,14 @@ def make_server(host,port,db,secure=False,allowed_networks=(),*,hosted=False):
     server.server_close=close
     return server
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8000);p.add_argument('--db',default=str(ROOT/'data/lab.sqlite'));p.add_argument('--secure-cookie',action='store_true');p.add_argument('--allow-network',action='append',default=[],type=lambda n:str(ipaddress.ip_network(n,strict=True)));p.add_argument('--alwaysdata',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--host',default='127.0.0.1');p.add_argument('--port',type=int,default=8000);p.add_argument('--db',default=str(ROOT/'data/lab.sqlite'));p.add_argument('--secure-cookie',action='store_true');p.add_argument('--allow-network',action='append',default=[],type=lambda n:str(ipaddress.ip_network(n,strict=True)));p.add_argument('--alwaysdata',action='store_true');p.add_argument('--lab-assistant-catalog',type=Path);args=p.parse_args()
     if args.alwaysdata:
+        if args.lab_assistant_catalog: p.error('Lab Assistant is local-preview only.')
         os.umask(0o077)
         args.host, args.port = os.environ['IP'], int(os.environ['PORT'])
         server = make_server(args.host, args.port, Path.home()/'mouse-sanctuary/data/lab.sqlite', secure=True, hosted=True)
     else:
-        server=make_server(args.host,args.port,args.db,args.secure_cookie,args.allow_network)
+        server=make_server(args.host,args.port,args.db,args.secure_cookie,args.allow_network,lab_assistant_catalog=args.lab_assistant_catalog)
     print(f'Mouse Sanctuary: http://{args.host}:{args.port}',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:server.server_close()

@@ -1,0 +1,178 @@
+erDiagram
+    users o|--o{ events : "actor"
+    users ||--o{ experiment_files : "created_by"
+    fcs_files ||--o{ experiment_files : "file_id"
+    fcs_files ||--o| fcs_external : "file_id"
+    users ||--o{ fcs_files : "owner"
+    mice o|--o{ fcs_runs : "mouse_id"
+    fcs_files o|--o{ fcs_runs : "wsp_id"
+    fcs_files ||--o{ fcs_runs : "fcs_id"
+    users ||--o{ fcs_runs : "owner"
+    users ||--o{ fcs_transfers : "owner"
+    users o|--o{ login_history : "user_id"
+    uploads o|--o{ measurements : "upload_id"
+    metrics ||--o{ measurements : "metric_id"
+    mice ||--o{ measurements : "mouse_id"
+    users o|--o{ sessions : "user_id"
+    strategy_sources ||--o{ strategy_images : "source_id"
+    mice ||--o{ upload_mice : "mouse_id"
+    uploads ||--o{ upload_mice : "upload_id"
+    users o|--o{ uploads : "owner"
+    events {
+        INTEGER id PK
+        INTEGER actor FK
+        TEXT action
+        TEXT entity
+        TEXT entity_id
+        TEXT before_json
+        TEXT after_json
+        TEXT reason
+        TEXT created_at
+    }
+    experiment_files {
+        INTEGER id PK
+        TEXT file_id FK
+        TEXT experiment
+        TEXT mouse_id
+        INTEGER created_by FK
+        TEXT created_at
+    }
+    fcs_external {
+        TEXT file_id PK, FK
+        TEXT source_uri
+    }
+    fcs_files {
+        TEXT id PK
+        INTEGER owner FK
+        TEXT filename
+        TEXT kind
+        INTEGER size
+        TEXT sha256
+        TEXT created_at
+        TEXT note
+    }
+    fcs_runs {
+        TEXT id PK
+        INTEGER owner FK
+        TEXT fcs_id FK
+        TEXT wsp_id FK
+        TEXT mouse_id FK
+        TEXT organ
+        TEXT status
+        TEXT created_at
+        TEXT finished_at
+        TEXT error
+        TEXT result
+        TEXT edit_spec
+    }
+    fcs_transfers {
+        TEXT id PK
+        INTEGER owner FK
+        TEXT filename
+        INTEGER size
+        INTEGER received
+        TEXT created_at
+        TEXT file_id
+    }
+    login_history {
+        INTEGER id PK
+        INTEGER user_id FK
+        TEXT username
+        TEXT outcome
+        TEXT created_at
+    }
+    measurements {
+        INTEGER id PK
+        TEXT mouse_id FK
+        INTEGER metric_id FK
+        TEXT timepoint
+        TEXT replicate
+        REAL value
+        TEXT missing_reason
+        INTEGER version
+        TEXT upload_id FK
+        INTEGER source_row
+    }
+    metrics {
+        INTEGER id PK
+        TEXT identity UK
+        TEXT name
+        TEXT unit
+        TEXT organ
+        TEXT gate
+        TEXT parent_gate
+        TEXT denominator
+    }
+    mice {
+        TEXT mouse_id PK
+        TEXT group_name
+        TEXT experiment
+        TEXT weeks
+        TEXT diet
+        TEXT note
+        INTEGER excluded
+        INTEGER version
+        TEXT source
+    }
+    presets {
+        INTEGER id PK
+        TEXT name UK
+        TEXT config
+        INTEGER version
+        TEXT updated_at
+    }
+    qa_retired_data {
+        INTEGER id PK
+        TEXT created_at
+        TEXT payload
+    }
+    sessions {
+        TEXT token PK
+        INTEGER user_id FK
+        TEXT csrf
+        REAL expires
+    }
+    strategy_images {
+        TEXT id PK
+        TEXT source_id FK
+        TEXT member
+        TEXT sheet
+        TEXT anchor
+        BLOB original
+        TEXT mime
+        TEXT extension
+        TEXT experiment
+        TEXT organ
+        TEXT panel
+        TEXT description
+        TEXT status
+        INTEGER version
+    }
+    strategy_sources {
+        TEXT id PK
+        TEXT filename
+        BLOB original
+        TEXT created_at
+    }
+    upload_mice {
+        TEXT upload_id PK, FK
+        TEXT mouse_id PK, FK
+    }
+    uploads {
+        TEXT id PK
+        TEXT filename
+        TEXT sha256
+        BLOB original
+        INTEGER owner FK
+        TEXT created_at
+        TEXT status
+        TEXT mapping
+    }
+    users {
+        INTEGER id PK
+        TEXT username UK
+        TEXT password
+        TEXT salt
+        TEXT role
+        TEXT created_at
+    }
