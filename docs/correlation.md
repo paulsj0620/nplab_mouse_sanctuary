@@ -59,3 +59,7 @@ Browser checks: 1920×929 and 1920×845 (portal content height), 1280×720, and 
 ## Full heatmap fit (current behavior)
 
 At the user’s request, heatmaps now fit both width and height without internal scrolling. All rows, columns and legend scale together; large matrices therefore have smaller text. This supersedes the 80% minimum and internal scrolling above. Full-size SVG/PNG exports are unchanged. Verified 52-column and 25-column heatmaps across desktop and 600px widths, including last-column keyboard selection.
+
+## Mixed-strain warning by study
+
+The warning lists selected, non-excluded mice by study type and their recorded strain, with a count for each combination. C57BL/6 displays as C57BL/6 (B6); missing strain remains a separate Unknown strain row. DI, Infection and Basic diet are not assigned a strain merely from their study type. English/Korean display, cancel preserving the prior selection, and accept applying the selection were checked locally.

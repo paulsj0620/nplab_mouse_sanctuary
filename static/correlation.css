@@ -52,3 +52,5 @@
 .corr-output .corr-card{margin:0 0 14px}.corr-output .corr-card:last-child{margin-bottom:0}
 #correlation-view [hidden]{display:none!important}
 @media(max-width:700px){.corr-axis-grid{grid-template-columns:1fr}.corr-controls>.corr-card{max-height:calc(100dvh - 330px);min-height:180px}.corr-steps{gap:6px}.corr-steps button{font-size:11px;padding:8px 10px}.corr-steps #corr-refresh{margin-left:0}.corr-card{padding:14px}#corr-wizard-footer{padding:12px 14px}}
+
+.corr-strain-table{width:100%;margin:16px 0}.corr-strain-table th,.corr-strain-table td{padding:9px 10px;white-space:normal;overflow-wrap:anywhere}.corr-strain-table tbody th{background:transparent}

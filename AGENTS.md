@@ -1,3 +1,7 @@
+# Study-specific strain warning — 2026-12-09
+
+- Mixed-strain confirmation now shows Study / Mouse strain / Mice rows from the selected eligible catalog entries, replacing the combined strain list. C57BL/6 is labeled C57BL/6 (B6); unknown strains remain distinct. No inference from study type and no data changes. English/Korean and cancel/accept verified.
+
 # Heatmap full fit — 2026-12-09
 
 - User requested all heatmap rows/columns/legend visible without internal scrolling. Heatmaps now scale uniformly to both available width and height, with no minimum scale. This supersedes the internal-scroll behavior below. Full-size exports and cell interactions are unchanged.

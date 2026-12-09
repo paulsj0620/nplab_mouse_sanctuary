@@ -11,10 +11,21 @@ const featureText=f=>[f.label,f.name!==f.label?f.name:'',f.unit,f.denominator?`d
 const mixed=ids=>[...new Set((catalog?.mice||[]).filter(m=>ids.has(m.mouse_id)&&!m.excluded).map(m=>m.strain).filter(Boolean))].sort();
 const mixedStudies=ids=>{const kinds=new Set((catalog?.mice||[]).filter(m=>ids.has(m.mouse_id)&&!m.excluded).map(m=>m.study_type));return kinds.has('infection')&&kinds.has('di');};
 const signature=ids=>JSON.stringify([...ids].sort());
+function strainBreakdown(ids){
+ const groups=new Map(),names={di:'DI',infection:'Infection',basic:t('Basic diet','기본 식이')};
+ for(const mouse of catalog.mice){
+  if(!ids.has(mouse.mouse_id)||mouse.excluded)continue;
+  const study=mouse.study_type||'unclassified';if(!groups.has(study))groups.set(study,new Map());
+  const counts=groups.get(study),strain=mouse.strain||'';counts.set(strain,(counts.get(strain)||0)+1);
+ }
+ const order=['di','infection','basic'];
+ const rows=[...groups].sort(([a],[b])=>(order.includes(a)?order.indexOf(a):3)-(order.includes(b)?order.indexOf(b):3)).flatMap(([study,counts])=>[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([strain,count])=>`<tr><th scope="row">${e(names[study]||t('Unclassified','미분류'))}</th><td>${e(strain==='C57BL/6'?'C57BL/6 (B6)':strain||t('Unknown strain','Strain 미확인'))}</td><td class="num">${count}</td></tr>`)).join('');
+ return `<table class="corr-strain-table"><thead><tr><th>${t('Study','실험 유형')}</th><th>Mouse strain</th><th>${t('Mice','마우스 수')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 function warnStrains(next){
  return new Promise(resolve=>{
   const strains=mixed(next);if((strains.length<2&&!mixedStudies(next))||ack===signature(next))return resolve(true);
-  warning.innerHTML=`<h2>${t('Different mouse strains','서로 다른 Mouse Strain')}</h2><p>${t('This selection combines different mouse strains. A pooled correlation can reflect strain or experimental differences.','서로 다른 strain이 함께 선택되었습니다. 전체 상관관계에는 strain이나 실험 조건의 차이가 반영될 수 있습니다.')}</p><p><strong>${strains.map(e).join(' + ')}${mixedStudies(next)?' · DI + Infection':''}</strong></p><p>${t('Review the selected experiments before continuing.','선택한 실험을 확인한 후 계속하세요.')}</p><div class="corr-actions"><button id="corr-cancel-mixed">${t('Return to selection','선택으로 돌아가기')}</button><button id="corr-accept-mixed">${t('Continue with these strains','이 strain들을 함께 분석')}</button></div>`;
+  warning.innerHTML=`<h2>${t('Different mouse strains','서로 다른 Mouse Strain')}</h2><p>${t('This selection combines different mouse strains. A pooled correlation can reflect strain or experimental differences.','서로 다른 strain이 함께 선택되었습니다. 전체 상관관계에는 strain이나 실험 조건의 차이가 반영될 수 있습니다.')}</p>${strainBreakdown(next)}<p>${t('Review the selected experiments before continuing.','선택한 실험을 확인한 후 계속하세요.')}</p><div class="corr-actions"><button id="corr-cancel-mixed">${t('Return to selection','선택으로 돌아가기')}</button><button id="corr-accept-mixed">${t('Continue with these strains','이 strain들을 함께 분석')}</button></div>`;
   warning.oncancel=ev=>{ev.preventDefault();warning.close();resolve(false);};
   warning.querySelector('#corr-cancel-mixed').onclick=()=>{warning.close();resolve(false);};
   warning.querySelector('#corr-accept-mixed').onclick=()=>{ack=signature(next);warning.close();resolve(true);};warning.showModal();
