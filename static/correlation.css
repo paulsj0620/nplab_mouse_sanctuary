@@ -83,9 +83,9 @@
 #corr-dataset.corr-card{max-height:none;overflow:visible}
 #correlation-view[data-step="1"] .corr-controls{overflow:visible}
 #correlation-view[data-step="1"] #corr-wizard-footer{position:sticky;bottom:0;z-index:2;border-radius:0 0 24px 24px;box-shadow:0 -4px 12px #28344108}
-.corr-tree-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
-.corr-card .corr-tree-tools label{display:flex;align-items:center;gap:7px;margin:0 auto 0 0;font-size:12px}
-.corr-card .corr-tree-tools input{width:auto;margin:0}.corr-tree-tools button{font-size:12px;padding:8px 12px}
+.corr-tree-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;margin:12px 0;padding:10px 0;border-top:1px solid #e8ebee;border-bottom:1px solid #e8ebee}
+.corr-card .corr-tree-tools label{display:inline-flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;margin:0 12px 0 0;font-size:12px;line-height:20px;min-height:32px;cursor:pointer}
+.corr-card .corr-tree-tools input{width:14px;height:14px;min-height:0;flex:0 0 14px;margin:0;accent-color:#24272b}.corr-tree-tools button{font-size:12px;padding:6px 11px;min-height:32px}
 #corr-filter-summary{font-size:12px;color:#545b65;margin:10px 0}
 #corr-tree-end{border-top:1px solid #c0c7ce;padding:12px 0 0;margin:12px 0;font-size:12px;font-weight:600;color:#545b65}
 .corr-mice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 8px;padding:4px 8px 10px 20px}

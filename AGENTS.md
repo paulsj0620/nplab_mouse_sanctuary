@@ -1,3 +1,7 @@
+# Dataset toolbar alignment — 2026-12-09
+
+- Explicit row direction prevents the shared label column style from stacking the selected-only checkbox above its caption. Filter and expand/collapse buttons sit together in a compact, left-aligned toolbar. Verified EN desktop and KO 600px without horizontal overflow. Display-only change.
+
 # Sample selection visibility and confirmed Exp8 dates — 2026-12-09
 
 - Correlation dataset selection now uses page flow with selected-only filtering, expand/collapse, counts of selected mice outside a filter, and an explicit end of list. Mouse rows reflow into a grid; Next remains sticky. Dataset tree/card have no internal scrolling, including 600px width.
