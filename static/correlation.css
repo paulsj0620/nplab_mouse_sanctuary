@@ -24,7 +24,9 @@
 #corr-state{margin:0;color:#6b3535}#corr-state:empty{display:none}
 .corr-heatmap{max-width:100%;overflow:auto;background:white;border-radius:12px}
 .corr-heatmap svg{display:block;max-width:none}
-.corr-scatter-svg svg{display:block;width:100%;height:auto;background:white}
+.corr-scatter-svg{max-width:100%;overflow:auto}
+.corr-scatter-svg svg{display:block;width:100%;max-width:900px;height:auto;margin:0 auto;background:white}
+#corr-scatter{scroll-margin-top:16px}
 #corr-results [data-corr-cell],#corr-results [data-corr-point]{cursor:pointer}
 #corr-results g:focus{outline:2px solid #181b22;outline-offset:3px}
 #corr-point-info{padding:10px;background:#f3f5f8;border-radius:12px}

@@ -49,3 +49,9 @@ The Correlation selection warns before combining known strains, or DI and Infect
 Correlation uses the same selected pill as the other Graph comparison tabs. Setup proceeds through Select dataset → Heatmap axes → Results. Desktop X/Y controls share a row; narrow screens stack them. Navigation actions remain outside the scrollable settings card. Generating moves directly to the full-width results; the step buttons reopen settings without losing selections. Changing inputs invalidates the previous result. The redundant Heatmap ready status is removed; calculation and error messages remain accessible.
 
 Verified locally at 1280×720 and 600×850: dataset selection, axis defaults, generation, keyboard cell/scatter opening, step return, and English/Korean state retention. No statistical or data-model changes.
+
+## 2026-12-09 result viewport sizing
+
+On-screen plots now reserve space for card headings, descriptions and table summaries. Scatter plots never grow beyond their native 900px width and shrink with available viewport height. Heatmaps fit the available height down to 80% scale; larger matrices scroll inside the chart to preserve readable labels. Resizing, returning to Results, and changing the inspected point update the fit. SVG/PNG exports still use the full-size generated SVG, without the display-only dimensions.
+
+Browser checks: 1920×929 and 1920×845 (portal content height), 1280×720, and 600×850. At 1920×845 the heatmap card ends at y=807 with all chart content visible, and the scatter card ends at y=816. At 600px there is no document horizontal overflow.

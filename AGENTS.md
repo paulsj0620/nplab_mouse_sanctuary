@@ -1,3 +1,8 @@
+# Correlation result sizing — 2026-12-09
+
+- Fit display-only chart dimensions to viewport height after reserving headings, descriptions and collapsed table summaries. Scatter is capped at native 900px width; large heatmaps keep a readable minimum scale and scroll internally. Exports retain full-size SVG dimensions.
+- Verified desktop, portal-equivalent 845px content height, short desktop, and 600px layouts. No statistical, database or account changes.
+
 # Correlation UX follow-up — 2026-12-09
 
 - Dataset → axes → results now use a three-step workspace; selection persists between steps and changed inputs invalidate results. The generate button stays outside the scrolling settings area. Results occupy the full width; Heatmap ready text is removed. Correlation selected styling matches Infection.
