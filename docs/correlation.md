@@ -6,8 +6,8 @@ Graph → Correlation is next to Infection in the existing quick comparison cont
 
 1. Select Experiment → Diet → Mouse, or start with All / Basic diet / DI / Infection. Saved Global Exclusions remain excluded. Correlation selection does not write those settings.
 2. Choose X and Y panels, organ, statistic, timepoint and replicate. T Cell Panel / Treg Panel automatically select their measured subsets; Y may be Histology or another panel. Different metric definitions remain separate even when their names match; metric IDs distinguish them.
-3. Generate the heatmap. Each cell shows Pearson r and its actual paired-mouse n. Click or press Enter/Space to inspect a cell, including nonsignificant cells.
-4. The scatter plot shows one point per paired mouse, diet colors/shapes, an OLS line and a 95% confidence band for the mean response. Select a point to identify its mouse. Tables include original values and omission reasons. SVG, PNG and CSV exports are available.
+3. Generate the heatmap. Each cell shows Pearson r and its actual paired-mouse n. Click or press Enter/Space to select up to three cells, including nonsignificant cells. Select a cell again to remove it; use View selected plots to move to the comparison.
+4. Each selected scatter plot shows one point per paired mouse, diet colors/shapes, an OLS line and a 95% confidence band for the mean response. Select a point to identify its mouse. Tables include original values and omission reasons. SVG, PNG and CSV exports are available.
 
 ## Statistical contract
 
@@ -69,3 +69,9 @@ The warning lists selected, non-excluded mice by study type and their recorded s
 The on-screen heatmap now uses semantic tables with 12px axis names, 15px r values and 11px paired counts instead of scaling SVG text. Columns wrap into balanced consecutive blocks according to available width; each block repeats the Y labels, and range captions identify its X subsets. Every cell retains its original result index, color, stars and paired count. There is no chart-internal scrolling. Very large matrices or narrow screens extend the page vertically rather than shrinking text. The SVG/PNG export renderer is unchanged.
 
 Verified a 25-column Treg matrix as one block at 1920px and two blocks at 1280px; all 50 cells appear exactly once. Verified 52 T Cell columns / 104 cells at 600px, all matched to the existing results table, plus keyboard last-cell scatter activation.
+
+## Up to three scatter plots
+
+Cells toggle selection in order, with numbered badges and a 0–3 count. A fourth selection leaves the existing three intact and asks the user to remove one first. View selected plots scrolls to the comparison after selection; each card has its own point inspector, remove action and SVG/PNG/paired-mice CSV export. Wide screens show three columns, medium screens two, and narrow screens one. Display charts use compact geometry for comparison while exports retain the original 900px vector canvas. Changing inputs or regenerating clears the selection; language changes and responsive heatmap reflow retain it.
+
+Verified three selections, fourth-cell rejection, toggle/remove/clear, keyboard selection, language persistence, independent point inspectors, 600px stacking without page overflow, and an actual SVG export with viewBox 0 0 900 610.

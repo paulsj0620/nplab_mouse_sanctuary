@@ -1,3 +1,10 @@
+# Structured Data browsing and multi-plot correlation — 2026-12-09
+
+- Data defaults to By mouse, per user preference: Experiment → Diet → Mouse plus record counts, metadata/strain and category-specific records. By data type offers Body weight / FACS / Histology / qPCR / metabolic / other, with organ/panel/metric/time filters. Existing All records, edit/audit and full exports remain available.
+- `static/data-browser.js` builds a read-only index of the existing state. Null-only records, zero, excluded and unmeasured mice remain available; metric IDs distinguish definitions. Main Data uses the main measurement dataset; separate Infection survival records and raw FCS file analysis remain in their existing workspaces. No schema or research-data changes.
+- Correlation supports up to three selected cells with numbered badges, explicit View selected plots, independent inspectors/removal/exports and responsive columns. Export geometry/statistics unchanged.
+- Validation: 30 Python security/account/import/login/statistical tests; 31 JavaScript tests including two Data index/filter tests; deployment dry-run; browser EN/KO, mouse/type/raw modes, preserved category on experiment changes, editing dialog, 600px width and correlation multi-selection/export.
+
 # Readable heatmap reflow — 2026-12-09
 
 - Supersedes uniform SVG shrinking: on-screen semantic heatmap tables keep axis labels 12px, r values 15px and n 11px. Consecutive X columns reflow into balanced blocks with repeated Y labels and subset range captions. No internal scrolling; long matrices extend the page vertically. Full-size export SVG/PNG and statistics are unchanged.

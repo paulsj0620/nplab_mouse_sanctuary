@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                 asset = ROOT / 'static' / PORTAL_FILES[path]
                 return self.respond(200, asset.read_bytes(), mimetypes.guess_type(asset.name)[0])
         if self.command=='GET' and not path.startswith('/api/'):
-            files={'/':'index.html','/app.js':'app.js','/masld.js':'masld.js','/correlation.js':'correlation.js','/correlation.css':'correlation.css','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
+            files={'/':'index.html','/app.js':'app.js','/data-browser.js':'data-browser.js','/masld.js':'masld.js','/correlation.js':'correlation.js','/correlation.css':'correlation.css','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
             if path not in files:raise Problem('Not found.',404)
             p=ROOT/'static'/files[path];return self.respond(200,p.read_bytes(),mimetypes.guess_type(p.name)[0]+('' if p.suffix=='.png' else '; charset=utf-8'))
         if self.command=='GET' and path=='/api/me':

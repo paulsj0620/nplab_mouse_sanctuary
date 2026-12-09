@@ -32,7 +32,7 @@ FILES = (
     "scripts/imports/__init__.py", "scripts/imports/facs.py", "scripts/imports/histology.py",
     "scripts/imports/validation.py", "scripts/imports/masld.py", "scripts/imports/masld_jobs.py", "scripts/imports/polish_masld.py", "scripts/statistics/__init__.py",
     "scripts/statistics/statistical.py", "scripts/statistics/correlation.py", "scripts/app/strains.py", "static/correlation.js", "static/correlation.css", "requirements/requirements.txt",
-    "static/index.html", "static/app.js", "static/masld.js", "static/chart.js", "static/survival.js", "static/i18n.js",
+    "static/index.html", "static/app.js", "static/data-browser.js", "static/masld.js", "static/chart.js", "static/survival.js", "static/i18n.js",
     "static/strategies.js", "static/tutorial.js", "static/study.js", "static/fcs.js", "static/style.css", "static/mouse-cemetery.png",
 )
 LIMIT = 16 * 1024 * 1024
