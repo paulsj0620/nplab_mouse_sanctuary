@@ -52,13 +52,15 @@ def histology_id(raw):
 
 
 # Source-owner confirmations, 2026-12-09: Exp4 P33 is 2025-07-01;
-# Exp8 yearless tail belongs to 2026; Exp9 G4/H4 are October 2025.
+# Exp8 yearless tail belongs to 2026; Exp9 G4/H4 and L4 belong to 2025.
 # Scope by immutable bytes, exact header cells and original values.
 EXP4_CONFIRMED_SHA256 = 'e5c6aa5218027de7b7f3ebe5f2a1fae6545595163d0f69b7f21345b5709ba3ed'
 EXP4_DATE_REASON = 'Source owner confirmed Exp4 P33 is 2025-07-01 (2026-12-09)'
 EXP9_CONFIRMED_SHA256 = 'fe9cb56dcef76d0a96a6c74713a00def96afe12b662e3d0c00abde6226717784'
 EXP9_DATE_REASON = 'Source owner confirmed Exp9 G4/H4 are 2025-10-20/2025-10-27 (2026-12-09)'
-EXP9_DATE_CORRECTIONS = {'G4': (20.1, dt.datetime(2025,10,20)), 'H4': (27.1, dt.datetime(2025,10,27))}
+EXP9_L4_DATE_REASON = 'Source owner confirmed Exp9 L4 is 2025-11-24, followed by R4=2026-01-05 (2026-12-09)'
+EXP9_DATE_CORRECTIONS = {'G4': (20.1, dt.datetime(2025,10,20)), 'H4': (27.1, dt.datetime(2025,10,27)),
+                         'L4': (dt.datetime(2026,11,24), dt.datetime(2025,11,24))}
 EXP8_DATE_REASON = 'Source owner confirmed yearless dates after the 2026 marker are 2026 (2026-12-09)'
 
 EXP8_CONFIRMED_SHA256 = 'e12bae2b013606295b43206681dc095390d193483aaac7ed197036d2ef8c58fd'
@@ -303,7 +305,8 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                         hold='; '.join(filter(None,[hold,'MISSING_MOUSE_ID' if not alias else ''])),header=h,
                         id_metadata={'source_id_cell':s.cell(r,idc).coordinate,'source_header_cell':s.cell(hr,c).coordinate,
                                      **({'date_correction':{'original_date':text(s.cell(hr,c).value),'corrected_date':timepoint,
-                                         'reason':{'Exp 4.xlsx':EXP4_DATE_REASON,'Exp 8.xlsx':EXP8_DATE_REASON,'Exp 9.xlsx':EXP9_DATE_REASON}[f],
+                                         'reason':EXP9_L4_DATE_REASON if f=='Exp 9.xlsx' and s.cell(hr,c).coordinate=='L4' else
+                                                  {'Exp 4.xlsx':EXP4_DATE_REASON,'Exp 8.xlsx':EXP8_DATE_REASON,'Exp 9.xlsx':EXP9_DATE_REASON}[f],
                                          'source_sha256':source_hashes.get(f,'')}} if weight_date(s.cell(hr,c))!=s.cell(hr,c).value else {})})
         for hr in range(1,s.max_row+1):
             if text(s.cell(hr,1).value)!='EXP' or text(s.cell(hr,5).value)!='Cholesterin':continue
