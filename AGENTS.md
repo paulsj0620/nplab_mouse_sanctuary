@@ -1,3 +1,13 @@
+# Correlation and Mouse Strain — 2026-12-09
+
+- Active project remains `/Users/paul/WorkInProgress/nplab_mouse_sanctuary`, explicitly confirmed by user. Graph quick comparison tabs now include Correlation after Infection. See [Correlation behavior and statistical contract](docs/correlation.md).
+- Experiment → Diet → Mouse selection respects saved Global Exclusions. X panel auto-selects subsets; Y supports Histology or another panel. Explicit organ/statistic/timepoint/replicate keep definitions separate. Same-named metrics are never silently merged.
+- Pearson r / two-sided p / per-cell paired n; optional BH over unique valid pairs; click or keyboard → original mouse values + OLS mean-response 95% CI. Missing values, zero, duplicates and constant values are distinct. Read-only catalog/analyze endpoints use existing auth/CSRF and stale-data rejection.
+- User strain rule: numeric Perakakis IDs 1–183 Foxp3 YFP-cre, >183 C57BL/6. `mice.strain` migration is one-time, audited, increments affected mouse versions, and preserves all previous fields/exclusions. New imports infer numeric IDs; existing manual corrections persist. HH numbers do not establish numeric Perakakis IDs. Infection known mappings receive strain metadata without changing survival observations.
+- UI warns for mixed known strains and DI + Infection; cancellation retains previous selection. Data roster/edit/CSV and Infection roster/outcomes display strain.
+- Preserved the 2026-12-08 extractor/background-preview fixes from the previously used SSD copy: masld_jobs, server/UI integration, source-region exclusions and duplicate reconciliation. These code updates do not replay production imports or copy production data into this local database.
+- Validation: 66 Python tests in the project's Python 3.12 / SciPy 1.16.3 environment; 34 JavaScript tests; browser local-copy workflow, keyboard, export, language, mixed-strain and 600px responsive checks. No production deploy, Git commit/push or existing service restart.
+
 # MASLD Workbook Import — 2026-12-08
 
 - 사용자 요청으로 `Import → MASLD Workbook`을 추가했다. Exp N.xlsx 1–10개를 함께 분석하고 신규 값/신규 결측/동일 중복/충돌/확인 필요를 미리보기에서 구분한다. 전체 JSON, 원본 파일·시트·셀·수식·서식·배율·미추출 숫자 셀 범위를 확인할 수 있다. 상세 동작은 [MASLD Import 안내](docs/masld-import.md).

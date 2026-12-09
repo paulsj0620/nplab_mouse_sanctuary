@@ -1,0 +1,45 @@
+# Correlation workspace — 2026-12-09
+
+Graph → Correlation is next to Infection in the existing quick comparison controls.
+
+## Use
+
+1. Select Experiment → Diet → Mouse, or start with All / Basic diet / DI / Infection. Saved Global Exclusions remain excluded. Correlation selection does not write those settings.
+2. Choose X and Y panels, organ, statistic, timepoint and replicate. T Cell Panel / Treg Panel automatically select their measured subsets; Y may be Histology or another panel. Different metric definitions remain separate even when their names match; metric IDs distinguish them.
+3. Generate the heatmap. Each cell shows Pearson r and its actual paired-mouse n. Click or press Enter/Space to inspect a cell, including nonsignificant cells.
+4. The scatter plot shows one point per paired mouse, diet colors/shapes, an OLS line and a 95% confidence band for the mean response. Select a point to identify its mouse. Tables include original values and omission reasons. SVG, PNG and CSV exports are available.
+
+## Statistical contract
+
+- Pearson two-sided p using SciPy; no rank transformation, imputation, unit rescaling, technical replicate averaging or data merging.
+- Features are identified by metric ID + explicit timepoint + replicate. Pair only the same mouse ID. NULL/nonfinite values and ambiguous multiple observations are omitted; zero remains measured.
+- At least three paired mice and nonconstant values are required. Self-correlation is not tested. Missing/unavailable results are gray NA, not zero.
+- Default stars use raw p: * <0.05, ** <0.01, *** <0.001. Optional BH-adjusted p uses every unique valid variable pair in the current heatmap; mirrored pairs are counted once. Exact numeric values are retained in CSV.
+- Selected experiments/diets are pooled, without covariate adjustment. The selection, per-cell n, original units, adjustment basis and confidence-band definition are shown. Significance does not establish causality.
+- Data revision includes roster, feature definitions and measurements. Requests from stale catalogs are rejected. Result CSV includes revision and result SHA256; mouse CSV includes source record IDs.
+- Infection provides observed body weights at explicit dpi. Survival/censoring times are not converted into continuous correlation outcomes. Original H2/H3 survival calculations remain separate.
+- Limits: 100 features per axis, 2,500 cells per request. Very wide heatmaps scroll horizontally and export their full canvas. PNG is bounded to 8,192 px on the longest side; SVG retains vectors. No journal-specific compliance is claimed.
+
+## Mouse strain
+
+`mice.strain` stores the user-confirmed numeric Perakakis ID rule: 1–183 = Foxp3 YFP-cre; >183 = C57BL/6. Existing numeric IDs receive an audited, one-time schema/data migration. Later edits persist with normal version checks and audit history. New imported numeric mice receive the rule automatically.
+
+Data → Mouse list and its roster CSV include strain; mouse editing supports corrections. Infection roster/outcome tables also show strain. Unmapped HH IDs remain unknown: their digits are not Perakakis IDs. Infection JSON retains the supplied mapping and the added strain metadata.
+
+The Correlation selection warns before combining known strains, or DI and Infection even when some strain values are unknown. Cancel preserves selection; proceed is an explicit acknowledgement of that selection. The server independently enforces acknowledgement. This does not imply the cohorts are biologically interchangeable.
+
+## Implementation and validation
+
+- `scripts/statistics/correlation.py`: catalog, pairing, inference and confidence intervals.
+- `scripts/app/strains.py`: ID rule and audited idempotent migration.
+- `static/correlation.js`, `static/correlation.css`: isolated Graph workspace, dialog, accessible tables, vector/canvas exports and EN/KO controls.
+- Existing login/CSRF gates protect both API routes. Analysis is read-only.
+- Python 3.12.16 / SciPy 1.16.3: 66 targeted Python regression tests, including 12 new correlation/migration/HTTP tests. 34 existing JavaScript chart/language/survival tests.
+- Browser checks on a separate local DB/account: experiment hierarchy, automatic T Cell/Treg axes, Histology/other-panel selection, heatmap click/keyboard, mouse point inspection, raw/BH mode, mixed-strain cancel/continue, language selection retention, normal/Infection tab return and Data strain column. 600px layout has no document-wide horizontal overflow. Actual SVG/PNG downloads inspected; browser error log empty.
+- Local database is not synchronized to production. Example PNGs supplied by the user are design references, not source values. Differences in n/r from those examples can follow from the actual local data, feature definition and saved exclusions.
+
+## References and software guidance
+
+- [SciPy pearsonr](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html).
+- [SciPy false_discovery_control](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.false_discovery_control.html).
+- Figure integrity/accessibility review used Scientific Visualization skill guidance: Kassis, T., Agarwal, V., He, Y., Patel, D., & Brueckner, A. M. (2026). [Scientific Agent Skills: A Library of Procedural Knowledge for Research Agents](https://doi.org/10.48550/arXiv.2609.00065). Current arXiv record checked 2026-12-09 (v2).

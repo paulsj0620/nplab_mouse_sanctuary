@@ -32,6 +32,11 @@ def experiment(filename):
     return 'Exp'+str(int(match[1])) if match else ''
 
 
+def red_annotation(cell):
+    colors=[cell.fill.fgColor.index,cell.font.color.index if cell.font.color else None]
+    return any(isinstance(v,str) and v.upper() in ('FFFF0000','00FF0000','FFFFC7CE') for v in colors)
+
+
 def extract(books, cached, roster, sources=None, archive_cells=True):
     """Extract in memory. Inputs are never saved; caller supplies the current roster."""
     roster={str(k):{**v,'experiment':re.sub(r'\s+','',text(v.get('experiment')))} for k,v in roster.items()}
@@ -101,11 +106,10 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         elif not isinstance(v,(int,float)) or isinstance(v,bool) or not math.isfinite(v):reasons.append('INVALID_NUMBER');v=None
         scale=100 if unit=='%' and '%' in cell.number_format else 1
         normalized=v*scale if v is not None else None
-        if normalized is not None and unit=='%' and not 0<=normalized<=100:reasons.append('PERCENT_OUT_OF_RANGE')
-        if normalized is not None and normalized<0 and name!='MFI':reasons.append('NEGATIVE_VALUE')
+        if normalized is not None and unit=='%' and name!='Body weight gain' and not 0<=normalized<=100:reasons.append('PERCENT_OUT_OF_RANGE')
+        if normalized is not None and normalized<0 and name not in ('MFI','Body weight gain'):reasons.append('NEGATIVE_VALUE')
         # Red highlights are annotations requiring interpretation, not automatic exclusion.
-        colors=[cell.fill.fgColor.index,cell.font.color.index if cell.font.color else None]
-        if any(isinstance(x,str) and x.upper() in ('FFFF0000','00FF0000','FFFFC7CE') for x in colors):reasons.append('SOURCE_COLOR_ANNOTATION')
+        if red_annotation(cell):reasons.append('SOURCE_COLOR_ANNOTATION')
         identity=[category,name,unit,organ,panel,gate,denominator]
         metric='M'+digest(identity)
         defs.setdefault(metric,dict(metric_id=metric,category=category,name=name,unit=unit,organ=organ,panel=panel,gate=gate,display_gate=gate.rsplit('/',1)[-1],denominator=denominator))
@@ -151,17 +155,23 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             for c in range(6,s.max_column+1):
                 h=text(s.cell(hr,c).value)
                 if h:add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,hold='' if any('fold change' in text(cell.value).lower() for row in s.iter_rows(max_row=hr) for cell in row) else 'QPCR_UNIT_REQUIRES_REVIEW',header=h)
-        s=w['Neutrophil panels'];organ='';headers={}
+        s=w['Neutrophil panels'];organ='';headers={};explicit_exclusions=False
         for r in range(1,s.max_row+1):
             title=text(s.cell(r,2).value).lower()
-            if 'granulopoiesis panel for' in title:organ='Spleen' if 'spleen' in title else 'Liver';headers={}
+            if 'granulopoiesis panel for' in title:
+                organ='Spleen' if 'spleen' in title else 'Liver';headers={}
+                explicit_exclusions=any(text(cell.value).casefold()=='all tumour mice excluded and highlighted in red' for cell in s[r])
             if text(s.cell(r,4).value).startswith('%Neu'):headers={c:text(s.cell(r,c).value) for c in range(4,s.max_column+1) if s.cell(r,c).value};continue
             sample=text(s.cell(r,3).value)
             if not headers or not sample.lower().endswith('.fcs'):continue
             mid=resolve(sample,exp)
+            # The documented exclusion is row-wide, including the sample label.
+            # Without that exact source legend retain the conservative panel hold.
+            excluded=any(red_annotation(s.cell(r,c)) for c in (2,3,*headers))
+            hold=('SOURCE_EXCLUDED_TUMOUR_ROW' if excluded else '') if explicit_exclusions else 'PANEL_EXCLUSION_ANNOTATIONS_REQUIRE_REVIEW'
             for c,h in headers.items():
                 count=h.startswith('#');gate=h.replace('%','').replace('#','').replace(' in singlet','').replace(' insinglet','').replace(' count','').strip()
-                add(f,s.title,r,c,mid,'Flow cytometry','Absolute Count' if count else 'Frequency','cells/µL' if count else '%',organ,'Granulopoiesis Panel',gate,'Calculated cells per microlitre (user confirmed 2026-11-10)' if count else 'singlet',raw_id=sample,hold='PANEL_EXCLUSION_ANNOTATIONS_REQUIRE_REVIEW',header=h)
+                add(f,s.title,r,c,mid,'Flow cytometry','Absolute Count' if count else 'Frequency','cells/µL' if count else '%',organ,'Granulopoiesis Panel',gate,'Calculated cells per microlitre (user confirmed 2026-11-10)' if count else 'singlet',raw_id=sample,hold=hold,header=h)
         s=w['Metabolic Biochemical outcomes'];sn=s.title
         weight_headers=[r for r in range(1,s.max_row+1) if text(s.cell(r,2).value)=='ID' and text(s.cell(r,3).value)=='Lab-ID']
         last_date=None
@@ -196,33 +206,38 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 for c,name in [(5,'Total Cholesterol'),(6,'Glucose'),(7,'Triglycerides'),(8,'HDL-C'),(9,'LDL-C'),(10,'ALAT'),(11,'ASAT')]:
                     u=text(s.cell(hr+1,c).value);u=u if u in ('mmol/L','uKat/L') else ''
                     add(f,sn,r,c,resolve(raw,exp),'Metabolic outcome',name,u,raw_id=raw,hold='' if u else 'SERUM_UNIT_UNSPECIFIED',header=text(s.cell(hr,c).value))
-        test='';cage=None;head=None
+        blocks=[]
         for r in range(12,s.max_row+1):
             vals={c:text(s.cell(r,c).value) for c in range(1,s.max_column+1)}
-            if vals[1] in ('ITT','OGTT','oGTT','ipGTT'):test=vals[1];head=None;cage=None;continue
-            if not test:continue
-            if 'ID' in vals.values() and '0' in vals.values():
-                head=r;idc=next(c for c,v in vals.items() if v=='ID');times={c:int(v) for c,v in vals.items() if v in ('0','15','30','60','90','120')};continue
-            if not head:continue
-            raw=s.cell(r,idc).value
-            if raw is None:continue
-            # Prefer explicit Pyret anywhere before the glucose columns.
-            pyrets=[v for c,v in vals.items() if c<min(times) and v.startswith('HH1-')]
-            mid=resolve(pyrets[0],exp) if pyrets else None
-            if not pyrets:
-                if exp=='Exp2':mid=resolve(raw,exp)
-                elif exp in ('Exp3','Exp4') and (isinstance(raw,str) and '/' in raw or exp=='Exp4' and test!='ITT'):
-                    try:n=int(float(text(raw).split('/')[0]));mid=resolve('HH1-'+str(n).zfill(5),exp)
-                    except (ValueError,TypeError):mid=None
-                elif exp=='Exp4':
-                    candidates=ear_map[(exp,diet(vals[1]),text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
-                elif exp in ('Exp6','Exp7'):
-                    if isinstance(s.cell(r,1).value,(int,float)):cage=int(s.cell(r,1).value)
-                    candidates=cage_map[(exp,cage,text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
-            for c,minute in times.items():add(f,sn,r,c,mid,'Metabolic outcome',test,'',timepoint=f'{minute} min',raw_id=pyrets[0] if pyrets else raw,hold='GLUCOSE_UNIT_UNSPECIFIED',header=str(minute))
-            # Test-day weights are distinct from endpoint and longitudinal weights.
-            for c in range(1,min(times)):
-                if text(s.cell(head,c).value)=='Bodyweight':add(f,sn,r,c,mid,'Metabolic outcome','Body weight','g',timepoint=test+' test day',raw_id=raw,hold='TEST_DAY_WEIGHT_UNIT_UNSPECIFIED')
+            starts=[c for c,v in vals.items() if v in ('ITT','OGTT','oGTT','ipGTT')]
+            if starts:
+                blocks=[dict(test=vals[c],start=c,end=starts[i+1]-1 if i+1<len(starts) else s.max_column,head=None,cage=None) for i,c in enumerate(starts)]
+                continue
+            for block in blocks:
+                local={c:v for c,v in vals.items() if block['start']<=c<=block['end']}
+                if 'ID' in local.values() and '0' in local.values():
+                    block.update(head=r,idc=next(c for c,v in local.items() if v=='ID'),times={c:int(v) for c,v in local.items() if v in ('0','15','30','60','90','120')})
+                    continue
+                if not block['head']:continue
+                test=block['test'];head=block['head'];times=block['times']
+                raw=s.cell(r,block['idc']).value
+                if raw is None:continue
+                # Each side-by-side table has its own ID, cage, times and test-day weight.
+                pyrets=[v for c,v in local.items() if c<min(times) and v.startswith('HH1-')]
+                mid=resolve(pyrets[0],exp) if pyrets else None
+                if not pyrets:
+                    if exp=='Exp2':mid=resolve(raw,exp)
+                    elif exp in ('Exp3','Exp4') and (isinstance(raw,str) and '/' in raw or exp=='Exp4' and test!='ITT'):
+                        try:n=int(float(text(raw).split('/')[0]));mid=resolve('HH1-'+str(n).zfill(5),exp)
+                        except (ValueError,TypeError):mid=None
+                    elif exp=='Exp4':
+                        candidates=ear_map[(exp,diet(local.get(block['start'],'')),text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
+                    elif exp in ('Exp6','Exp7'):
+                        if isinstance(s.cell(r,block['start']).value,(int,float)):block['cage']=int(s.cell(r,block['start']).value)
+                        candidates=cage_map[(exp,block['cage'],text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
+                for c,minute in times.items():add(f,sn,r,c,mid,'Metabolic outcome',test,'',timepoint=f'{minute} min',raw_id=pyrets[0] if pyrets else raw,hold='GLUCOSE_UNIT_UNSPECIFIED',header=str(minute))
+                for c in range(block['start'],min(times)):
+                    if text(s.cell(head,c).value)=='Bodyweight':add(f,sn,r,c,mid,'Metabolic outcome','Body weight','g',timepoint=test+' test day',raw_id=raw,hold='TEST_DAY_WEIGHT_UNIT_UNSPECIFIED')
     # Exact duplicates merge only at the complete observation identity. Conflicts hold all versions.
     buckets=collections.defaultdict(list)
     for rec in records:

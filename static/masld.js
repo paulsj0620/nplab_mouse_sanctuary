@@ -81,7 +81,14 @@
     ids.push(uploaded.get(key));
    }
    el('message').textContent=t('Extracting and comparing observations…','관측값을 추출하고 기존 데이터와 비교 중…');
-   report=await api('/masld/review','POST',{upload_ids:ids});render();
+   const job=await api('/masld/review-jobs','POST',{upload_ids:ids});
+   for(;;){
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    const state=await api('/masld/review-jobs/'+encodeURIComponent(job.job_id));
+    if(state.status==='failed')throw Error(state.error);
+    if(state.status==='done')break;
+   }
+   report=await api('/masld/review-jobs/'+encodeURIComponent(job.job_id)+'/result');render();
    el('message').textContent=t('Preview ready. No measurements or mouse metadata have been saved.','미리보기 완료. 측정값과 마우스 정보는 저장하지 않았습니다.');
   }catch(error){reset();el('message').textContent=error.message;}finally{setWorking(false);}
  };

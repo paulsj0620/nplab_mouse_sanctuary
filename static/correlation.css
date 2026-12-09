@@ -1,0 +1,38 @@
+#graphs.correlation-mode > :not(.graph-toolbar):not(#correlation-view){display:none!important}
+#graphs.correlation-mode .graph-export-actions{display:none}
+#correlation-view{margin-top:16px}
+.corr-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px;align-items:start}
+.corr-controls,.corr-output{min-width:0}
+.corr-card{border:1px solid #c0c7ce;border-radius:24px;padding:18px;margin-bottom:16px;background:#ffffffed;box-shadow:0 2px 6px #2834410c}
+.corr-card h3{margin:0 0 12px;font-size:16px}
+.corr-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:10px}
+.corr-actions h3{margin:0 auto 0 0}
+.corr-actions button{font-size:12px;padding:8px 12px;min-height:36px}
+#corr-tree{max-height:430px;overflow:auto}
+#corr-tree .sample-branch{margin:4px 0}
+#corr-tree .sample-row{margin-left:10px}
+#corr-tree small,.corr-feature-list small{display:block;color:#545b65;font-size:11px}
+.corr-axis{border:1px solid #c0c7ce;border-radius:16px;padding:12px;margin:12px 0;min-width:0}
+.corr-axis legend{font-weight:bold;padding:0 6px}
+.corr-axis label{margin-bottom:8px;display:block;font-size:12px}
+.corr-axis select,#corr-significance,#corr-search{width:100%;min-width:0;box-sizing:border-box}
+.corr-axis-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.corr-feature-list{max-height:220px;overflow:auto;margin-top:8px}
+.corr-feature-list label{display:flex;flex-direction:row;gap:7px;align-items:start;padding:5px 0}
+.corr-feature-list input{flex:0 0 auto;margin-top:3px}
+#corr-generate{width:100%;margin:12px 0 8px}
+#corr-state{margin:0 0 12px;min-height:22px}
+.corr-heatmap{max-width:100%;overflow:auto;background:white;border-radius:12px}
+.corr-heatmap svg{display:block;max-width:none}
+.corr-scatter-svg svg{display:block;width:100%;height:auto;background:white}
+#corr-results [data-corr-cell],#corr-results [data-corr-point]{cursor:pointer}
+#corr-results g:focus{outline:2px solid #181b22;outline-offset:3px}
+#corr-point-info{padding:10px;background:#f3f5f8;border-radius:12px}
+#correlation-strain-warning{max-width:500px}
+#corr-results .table-scroll{max-height:400px;overflow:auto}
+@media(max-width:1100px){.corr-layout{grid-template-columns:280px minmax(0,1fr)}.corr-card{padding:14px}}
+@media(max-width:750px){.corr-layout{grid-template-columns:1fr}.corr-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+@media(max-width:600px){.corr-controls{display:block}.corr-axis-filters{grid-template-columns:1fr 1fr}}
+
+.corr-feature-list span{min-width:0;overflow-wrap:anywhere}
+.corr-feature-list small{overflow-wrap:anywhere}

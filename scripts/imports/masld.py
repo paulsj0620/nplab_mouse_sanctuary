@@ -1,5 +1,6 @@
 """MASLD batch review and append-only commit. Extraction never writes research data."""
 import collections
+import gc
 import hashlib
 import hmac
 import io
@@ -13,7 +14,7 @@ import openpyxl
 from scripts.app.service import Problem, clean, dump, metric_identity, number, required
 from scripts.imports.polish_masld import extract, experiment
 
-VERSION = 'masld-1'
+VERSION = 'masld-2'
 MAX_FILES = 10
 MAX_OBSERVATIONS = 100000
 
@@ -51,7 +52,27 @@ def load_book(filename, raw, data_only=False):
 def describe(filename,raw):
     w=load_book(filename,raw)
     try:return {'kind':'masld','sheets':w.sheetnames,'sheet':'','headers':[],'rows':[]}
-    finally:w.close()
+    finally:
+        w.close();w=None;gc.collect()
+
+
+def formula_cache(raw,book):
+    """Only formula cells need cached values; don't duplicate every styled cell."""
+    cache=openpyxl.Workbook();cache.remove(cache.active)
+    wanted={}
+    for sheet in book:
+        cache.create_sheet(sheet.title)
+        cells={c.coordinate for row in sheet for c in row if c.data_type=='f'}
+        if cells:wanted[sheet.title]=cells
+    if wanted:
+        reader=openpyxl.load_workbook(io.BytesIO(raw),read_only=True,data_only=True,keep_links=False)
+        try:
+            for name,coordinates in wanted.items():
+                for row in reader[name]:
+                    for cell in row:
+                        if getattr(cell,'coordinate',None) in coordinates:cache[name][cell.coordinate]=cell.value
+        finally:reader.close()
+    return cache
 
 
 def authorize(store,c,actor):
@@ -83,11 +104,16 @@ def prepare(store,c,ids,actor):
     try:
         for u in uploads:
             books[u['filename']]=load_book(u['filename'],u['original'])
-            cached[u['filename']]=load_book(u['filename'],u['original'],True)
+            cached[u['filename']]=formula_cache(u['original'],books[u['filename']])
         sources=[dict(file=u['filename'],sha256=u['sha256'],bytes=len(u['original']),upload_id=u['id']) for u in uploads]
         data=extract(books,cached,roster,sources,archive_cells=False)
     finally:
         for w in [*books.values(),*cached.values()]:w.close()
+        books.clear();cached.clear()
+        # Worksheet objects contain cycles. Release them before building/signing
+        # the potentially large review in a memory-limited hosted process.
+        w=None
+        gc.collect()
     if len(data['measurements'])>MAX_OBSERVATIONS:raise Problem('The batch exceeds 100,000 observations.',413)
     defs={m['metric_id']:m for m in data['metrics']}
     existing_metrics={m['identity']:m['id'] for m in c.execute('SELECT id,identity FROM metrics')}
@@ -113,7 +139,10 @@ def prepare(store,c,ids,actor):
         # An unrecognized panel still needs an explicit definition.
         if meta['name']=='Absolute Count' and d.get('panel') not in ('T Cell Panel','Treg Panel','Granulopoiesis Panel'):
             reasons.append('COUNT_UNIT_REQUIRES_REVIEW')
-        try:number(r['value'],r['missing_reason'] if r['value'] is None else '',meta['unit'])
+        # A relative change can exceed 100% or be negative. The separate derived
+        # endpoint review still prevents importing an unverified calculation.
+        validation_unit='' if meta['name']=='Body weight gain' else meta['unit']
+        try:number(r['value'],r['missing_reason'] if r['value'] is None else '',validation_unit)
         except Problem:reasons.append('INVALID_VALUE')
         status='review' if reasons else ('missing' if r['value'] is None else 'ready')
         dbkey=(r['mouse_id'],existing_metrics.get(identity),r['timepoint'],r['replicate'])
@@ -123,6 +152,10 @@ def prepare(store,c,ids,actor):
             same=old['value']==r['value'] and (r['value'] is not None or old['missing_reason']==r['missing_reason'])
             if not same:status='conflict';reasons.append('DATABASE_VALUE_CONFLICT')
             elif not reasons:status='duplicate'
+            elif set(reasons)=={'SOURCE_EXPERIMENT_MISMATCH'}:
+                # A misplaced copy of an already stored, fully identified value
+                # requires no insert or reassignment of the authoritative mouse.
+                status='duplicate';reasons.append('IDENTICAL_CROSS_EXPERIMENT_COPY')
         records.append({**r,'metric':meta['name'],'category':d['category'],'unit':meta['unit'],'organ':meta['organ'],'panel':d.get('panel',''),'gate':meta['gate'],'status':status,'reasons':sorted(set(reasons)),
                         'existing_value':old['value'] if old else None,'existing_id':old['id'] if old else None,
                         'existing_missing_reason':old['missing_reason'] if old else '',
@@ -144,8 +177,10 @@ def prepare(store,c,ids,actor):
             'sources':sources,'coverage':data['coverage'],'issues':data['review'],'records':records}
     # Hash actual relevant state, not just an event counter. Rechecked under the commit write lock.
     revision=c.execute('SELECT coalesce(max(id),0) FROM events').fetchone()[0]
-    payload=dump([VERSION,actor,revision,sources,list(roster.values()),records,data['review']])
-    report['review_token']=hmac.new(store.import_review_secret,payload.encode(),hashlib.sha256).hexdigest()
+    signature=hmac.new(store.import_review_secret,digestmod=hashlib.sha256)
+    for chunk in json.JSONEncoder(ensure_ascii=False,allow_nan=False).iterencode([VERSION,actor,revision,sources,list(roster.values()),records,data['review']]):
+        signature.update(chunk.encode())
+    report['review_token']=signature.hexdigest()
     return report,uploads
 
 

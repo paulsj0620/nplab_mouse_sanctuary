@@ -47,6 +47,8 @@ class Store:
             with self.db() as c:
                 if not c.execute('SELECT 1 FROM users LIMIT 1').fetchone():
                     raise RuntimeError('Expected an initialized site with existing accounts.')
+            from scripts.app.strains import migrate_strains
+            migrate_strains(self)
             return
         self.path=str(path);Path(path).parent.mkdir(parents=True,exist_ok=True)
         with self.db() as c:
@@ -73,6 +75,8 @@ CREATE TRIGGER IF NOT EXISTS uploads_no_delete BEFORE DELETE ON uploads BEGIN SE
                 data=json.loads(Path(seed).read_text())
                 for m in data['mice']:
                     c.execute('INSERT INTO mice(mouse_id,group_name,experiment,weeks,diet,note,source) VALUES(?,?,?,?,?,?,?)',(m['mouse_id'],m['group'],m['experiment'],str(m['weeks']) if m['weeks'] is not None else '',m['diet'],m['note'],dump({'sheet':'Sheet1','cell':m['source_cell'],'sha256':data['sha256'],'raw_group':m['raw_group']})))
+        from scripts.app.strains import migrate_strains
+        migrate_strains(self)
     def db(self):
         c=sqlite3.connect(self.path,uri=self.existing_only,timeout=15,factory=ClosingConnection);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');return c
     def event(self,c,actor,action,entity,eid,before,after,reason):
@@ -387,6 +391,9 @@ CREATE TRIGGER IF NOT EXISTS uploads_no_delete BEFORE DELETE ON uploads BEGIN SE
                     required(group,f'Row {index}: group for new mouse {mouse_id}')
                     m={'mouse_id':mouse_id,'group_name':group,'experiment':clean(row.get(mapping.get('experiment_column'))),'weeks':clean(row.get(mapping.get('weeks_column'))),'diet':clean(row.get(mapping.get('diet_column'))),'note':''}
                     c.execute('INSERT INTO mice(mouse_id,group_name,experiment,weeks,diet,note,source) VALUES(?,?,?,?,?,?,?)',(*m.values(),dump({'upload_id':uid,'row':index})))
+                    from scripts.app.strains import strain_for_id
+                    m['strain']=strain_for_id(mouse_id)
+                    c.execute('UPDATE mice SET strain=? WHERE mouse_id=?',(m['strain'],mouse_id))
                     self.event(c,actor,'create','mouse',mouse_id,None,m,reason);new_mice+=1
                 elif group and group!=found['group_name']:raise Problem(f'Row {index}: group differs from the existing group for {mouse_id}. Change it in the mouse roster editor.',409)
                 c.execute('INSERT OR IGNORE INTO upload_mice(upload_id,mouse_id) VALUES(?,?)',(uid,mouse_id))
@@ -420,13 +427,13 @@ CREATE TRIGGER IF NOT EXISTS uploads_no_delete BEFORE DELETE ON uploads BEGIN SE
             if not old:raise Problem('Mouse not found.',404)
             if data.get('version')!=old['version']:raise Problem('Another user has made changes. Reload the latest state.',409)
             new=dict(old)
-            for k in ('group_name','experiment','weeks','diet','note'):
+            for k in ('group_name','experiment','weeks','diet','note','strain'):
                 if k in data:new[k]=clean(data[k])
             required(new['group_name'],'Group')
             if 'excluded' in data:
                 if not isinstance(data['excluded'],bool):raise Problem('Invalid exclusion status')
                 new['excluded']=int(data['excluded'])
-            c.execute('UPDATE mice SET group_name=?,experiment=?,weeks=?,diet=?,note=?,excluded=?,version=version+1 WHERE mouse_id=?',tuple(new[k] for k in ('group_name','experiment','weeks','diet','note','excluded'))+(mid,))
+            c.execute('UPDATE mice SET group_name=?,experiment=?,weeks=?,diet=?,note=?,strain=?,excluded=?,version=version+1 WHERE mouse_id=?',tuple(new[k] for k in ('group_name','experiment','weeks','diet','note','strain','excluded'))+(mid,))
             new=dict(c.execute('SELECT * FROM mice WHERE mouse_id=?',(mid,)).fetchone());action=('exclude' if new['excluded'] else 'restore') if old['excluded']!=new['excluded'] else 'edit'
             self.event(c,actor,action,'mouse',mid,dict(old),new,reason)
         return new

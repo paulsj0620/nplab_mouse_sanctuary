@@ -49,14 +49,15 @@ def build_version():
 
 def public_survival(payload):
     # Display IDs are public; mapping provenance remains internal.
+    from scripts.app.strains import strain_for_id
     record_fields = ('perakakis_id', 'mouse_id', 'group', 'time', 'event', 'last_weight', 'last_day', 'baseline_weight')
     roster_fields = ('perakakis_id', 'experiment', 'age_weeks', 'dpi', 'diet')
     return {
         'studies': [{'name': study['name'], 'records': [
-            {key: record[key] for key in record_fields if key in record}
+            {**{key: record[key] for key in record_fields if key in record}, 'strain': record.get('strain') or strain_for_id(record.get('perakakis_id'))}
             for record in study.get('records', [])]} for study in payload.get('studies', [])],
         'infection_roster': {'records': [
-            {key: record[key] for key in roster_fields if key in record}
+            {**{key: record[key] for key in roster_fields if key in record}, 'strain': record.get('strain') or strain_for_id(record.get('perakakis_id'))}
             for record in payload.get('infection_roster', {}).get('records', [])]},
     }
 
@@ -75,8 +76,10 @@ def visible_audit(rows,user):
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,fmt,*args): pass
     def respond(self,status,data,ctype='application/json; charset=utf-8',cookie=None,download=None,embed_mouse=False):
-        body=dump(data).encode() if ctype.startswith('application/json') else data
-        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)))
+        stream=data if hasattr(data,'read') else None
+        body=None if stream else (dump(data).encode() if ctype.startswith('application/json') else data)
+        length=os.fstat(stream.fileno()).st_size-stream.tell() if stream else len(body)
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(length))
         self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','same-origin')
         ancestor = "'self'" if embed_mouse else "'none'"
         self.send_header('Content-Security-Policy',f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors {ancestor}; base-uri 'none'")
@@ -84,7 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         if status==429:self.send_header('Retry-After','300')
         if cookie:self.send_header('Set-Cookie',cookie)
         if download:self.send_header('Content-Disposition',f'attachment; filename="{download}"')
-        self.end_headers();self.wfile.write(body)
+        self.end_headers()
+        if stream:
+            while chunk:=stream.read(65536):self.wfile.write(chunk)
+        else:self.wfile.write(body)
     def token(self):
         cookie=SimpleCookie()
         try:cookie.load(self.headers.get('Cookie',''));return cookie[self.server.session_cookie].value if self.server.session_cookie in cookie else ''
@@ -137,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                 asset = ROOT / 'static' / PORTAL_FILES[path]
                 return self.respond(200, asset.read_bytes(), mimetypes.guess_type(asset.name)[0])
         if self.command=='GET' and not path.startswith('/api/'):
-            files={'/':'index.html','/app.js':'app.js','/masld.js':'masld.js','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
+            files={'/':'index.html','/app.js':'app.js','/masld.js':'masld.js','/correlation.js':'correlation.js','/correlation.css':'correlation.css','/i18n.js':'i18n.js','/study.js':'study.js','/chart.js':'chart.js','/style.css':'style.css','/fcs.js':'fcs.js','/strategies.js':'strategies.js','/tutorial.js':'tutorial.js','/survival.js':'survival.js','/mouse-cemetery.png':'mouse-cemetery.png'}
             if path not in files:raise Problem('Not found.',404)
             p=ROOT/'static'/files[path];return self.respond(200,p.read_bytes(),mimetypes.guess_type(p.name)[0]+('' if p.suffix=='.png' else '; charset=utf-8'))
         if self.command=='GET' and path=='/api/me':
@@ -164,9 +170,16 @@ class Handler(BaseHTTPRequestHandler):
             secure='; Secure' if self.server.secure else ''
             return self.respond(200,public_user(user),cookie=f'{self.server.session_cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200{secure}')
         user=store.session(self.token())
+        job_route=re.fullmatch(r'/api/masld/review-jobs/([A-Za-z0-9_-]+)(/result)?',path)
+        if self.command=='GET' and job_route:
+            if job_route[2]:
+                with self.server.masld_jobs.result(job_route[1],user['id']) as result:return self.respond(200,result)
+            return self.respond(200,self.server.masld_jobs.status(job_route[1],user['id']))
         if path.startswith('/api/fcs/') and not fcs_allowed(user):raise Problem('FCS Explorer is currently available to QA accounts only.',403)
         if self.command!='GET':
             if not secrets.compare_digest(self.headers.get('X-CSRF-Token',''),user['csrf']):raise Problem('Refresh the page to renew request authentication.',403)
+            if self.command=='POST' and path=='/api/masld/review-jobs':
+                return self.respond(202,self.server.masld_jobs.start(self.body().get('upload_ids'),user['id']))
             if self.command=='POST' and path.startswith('/api/fcs/chunks/'):
                 if self.headers.get('Content-Type')!='application/octet-stream':raise Problem('Binary upload required.',415)
                 length=int(self.headers.get('Content-Length','0'))
@@ -233,6 +246,11 @@ class Handler(BaseHTTPRequestHandler):
                     import shutil
                     shutil.copyfileobj(f,self.wfile,1024*1024)
                 return
+            if path=='/api/correlation/catalog':
+                from scripts.statistics.correlation import dataset
+                source=store.storage_path.parent/'survival'/'infection.json'
+                catalog,_=dataset(store.snapshot(),json.loads(source.read_text()) if source.exists() else {})
+                return self.respond(200,catalog)
             if path=='/api/state':return self.respond(200,{**store.snapshot(),'build_version':self.server.build_version})
             if path=='/api/audit':return self.respond(200,visible_audit(store.audit(),user))
             if path=='/api/export':
@@ -295,6 +313,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.attempts[key]=attempts+[now]
                 result=store.change_password(user['id'],d.get('current_password'),d.get('new_password'))
                 return self.respond(200,result,cookie=f'{self.server.session_cookie}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+            if path=='/api/correlation/analyze':
+                from scripts.statistics.correlation import dataset,analyze
+                source=store.storage_path.parent/'survival'/'infection.json'
+                catalog,values=dataset(store.snapshot(),json.loads(source.read_text()) if source.exists() else {})
+                return self.respond(200,analyze(catalog,values,d,Problem))
             if path=='/api/analyze':
                 from scripts.statistics.statistical import analyze_board
                 return self.respond(200,analyze_board(store.snapshot(),d,Problem))
@@ -331,6 +354,10 @@ class Handler(BaseHTTPRequestHandler):
     do_GET=handle_request;do_POST=handle_request;do_PATCH=handle_request
 
 class BoundedHTTPServer(ThreadingHTTPServer):
+    def server_close(self):
+        super().server_close()
+        if hasattr(self,'masld_jobs'):self.masld_jobs.close()
+
     def __init__(self,*args,**kwargs):
         self.request_slots=threading.BoundedSemaphore(8)
         super().__init__(*args,**kwargs)
@@ -374,11 +401,15 @@ def make_server(host,port,db,secure=False,allowed_networks=(),*,hosted=False,lab
     server.login_limiter=LoginLimiter();server.import_slot=threading.BoundedSemaphore(1)
     if hosted:
         server.store = Store(db, existing_only=True)
+        from scripts.imports.masld_jobs import ReviewJobs
+        server.masld_jobs=ReviewJobs(server.store,server.import_slot)
         from scripts.app.strategies import StrategyLibrary
         server.strategies=StrategyLibrary(server.store)
         return server
     seed = ROOT/'archives/seed/roster.json'
     server.store=Store(db, seed if seed.is_file() else None)
+    from scripts.imports.masld_jobs import ReviewJobs
+    server.masld_jobs=ReviewJobs(server.store,server.import_slot)
     from scripts.app.strategies import StrategyLibrary
     server.strategies=StrategyLibrary(server.store)
     from scripts.fcs.fcs_storage import FCSLibrary

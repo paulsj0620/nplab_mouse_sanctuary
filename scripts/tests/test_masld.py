@@ -91,6 +91,57 @@ class MasldTests(unittest.TestCase):
         facs=[x for x in r['records'] if x['metric']=='Frequency'];self.assertEqual({x['value'] for x in facs},{25,50})
         self.assertTrue(all(x['status']=='conflict' for x in facs));self.assertEqual(r['summary']['saveable'],4)
 
+    def test_side_by_side_glucose_tables_keep_their_own_ids_and_weights(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Metabolic Biochemical outcomes']
+        s['A12']='ITT';s['H12']='oGTT'
+        for col,value in {1:'ID',2:'Bodyweight',3:0,4:15,8:'ID',9:'Bodyweight',10:0,11:15}.items():s.cell(13,col,value)
+        for col,value in {1:184,2:25,3:8,4:7,8:185,9:29,10:8,11:12}.items():s.cell(14,col,value)
+        out=io.BytesIO();w.save(out);r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        rows=[x for x in r['records'] if x['source_sheet']==s.title]
+        self.assertEqual(len(rows),6);self.assertEqual(r['summary']['conflict'],0)
+        self.assertEqual({(x['mouse_id'],x['metric'],x['value']) for x in rows if x['timepoint']=='0 min'},{('184','ITT',8),('185','oGTT',8)})
+        self.assertEqual({x['timepoint'] for x in rows if x['metric']=='Body weight'},{'ITT test day','oGTT test day'})
+        self.assertTrue(all(x['status']=='review' for x in rows))  # No guessed units.
+
+    def test_neutrophil_exclusion_requires_legend_and_checks_entire_row(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Neutrophil panels']
+        s['B2']='Granulopoiesis Panel for liver';s['L2']='All tumour mice excluded and highlighted in red'
+        s['D7']='%Neu in singlet';s['E7']='#Neu count'
+        for row,mid in ((8,184),(9,185)):
+            s.cell(row,3,f'Liver_{mid}.fcs');s.cell(row,4,5);s.cell(row,5,20)
+        s['C9'].font=openpyxl.styles.Font(color='FFFF0000')
+        out=io.BytesIO();w.save(out);r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        rows=[x for x in r['records'] if x['source_sheet']==s.title]
+        self.assertEqual(sum(x['status']=='ready' for x in rows),2)
+        self.assertTrue(all('SOURCE_EXCLUDED_TUMOUR_ROW' in x['reasons'] for x in rows if x['mouse_id']=='185'))
+        s['L2']=None;out=io.BytesIO();w.save(out);r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        self.assertTrue(all('PANEL_EXCLUSION_ANNOTATIONS_REQUIRE_REVIEW' in x['reasons'] for x in r['records'] if x['source_sheet']==s.title))
+
+    def test_misfiled_exact_copy_is_duplicate_but_changed_value_is_conflict(self):
+        def gut(value):
+            w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['FACS panels Gut']
+            s.append([None,'Frequency','Cells/DC | Freq. of Parent']);s.append([None,184,value])
+            out=io.BytesIO();w.save(out);return out.getvalue()
+        uid=self.stage(gut(5));r=masld.review(self.store,[uid],self.actor);masld.commit(self.store,[uid],self.actor,r['review_token'],'test',True)
+        uid=self.stage(gut(5),'Exp 5.xlsx');r=masld.review(self.store,[uid],self.actor)
+        row=next(x for x in r['records'] if x['source_sheet']=='FACS panels Gut')
+        self.assertEqual(row['status'],'duplicate');self.assertIn('IDENTICAL_CROSS_EXPERIMENT_COPY',row['reasons'])
+        uid=self.stage(gut(6),'Exp 5.xlsx');r=masld.review(self.store,[uid],self.actor)
+        row=next(x for x in r['records'] if x['source_sheet']=='FACS panels Gut')
+        self.assertEqual(row['status'],'conflict')
+
+    def test_relative_weight_change_is_not_bounded_as_a_fraction(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Available Material for future']
+        s.append([184,'HH1-00184',0]);s.append([185,'HH1-00185',1])
+        s=w['Metabolic Biochemical outcomes'];s['B16']='ID';s['C16']='Lab-ID';s['E16']='weight gain (%)'
+        s['B17']='HH1-00184';s['E17']=111.6;s['B18']='HH1-00185';s['E18']=-5
+        out=io.BytesIO();w.save(out);r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        rows=[x for x in r['records'] if x['metric']=='Body weight gain']
+        self.assertEqual(len(rows),2)
+        for row in rows:
+            self.assertEqual(row['status'],'review')
+            self.assertEqual(row['reasons'],['DERIVED_ENDPOINT_REQUIRES_REVIEW'])
+
 
 class MasldHTTPTests(unittest.TestCase):
     setUp=MasldTests.setUp
@@ -112,3 +163,59 @@ class MasldHTTPTests(unittest.TestCase):
             status,result=request('/api/masld/import',{**body,'review_token':r['review_token'],'reason':'HTTP review','acknowledge_held':True});self.assertEqual(status,201);self.assertEqual(result['measurements'],4)
             self.assertEqual(request('/api/masld/review',body)[0],409)
         finally:server.shutdown();server.server_close();thread.join()
+
+    def test_background_preview_routes_owner_csrf_and_unchanged_data(self):
+        import http.client,json,threading,time
+        from scripts.app.server import make_server
+        server=make_server('127.0.0.1',0,self.store.path);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        token,user=self.store.login('reviewer','testing-password-123')
+        def request(path,body=None,csrf=None,cookie=None):
+            conn=http.client.HTTPConnection('127.0.0.1',server.server_port)
+            conn.request('GET' if body is None else 'POST',path,None if body is None else json.dumps(body),{'Content-Type':'application/json','Cookie':'lab_session='+(cookie or token),'X-CSRF-Token':user['csrf'] if csrf is None else csrf})
+            response=conn.getresponse();result=response.status,json.loads(response.read());conn.close();return result
+        try:
+            _,upload=request('/api/upload',{'filename':'Exp 2.xlsx','kind':'masld','content':base64.b64encode(workbook()).decode()})
+            body={'upload_ids':[upload['upload_id']]}
+            self.assertEqual(request('/api/masld/review-jobs',body,csrf='bad')[0],403)
+            before=self.store.snapshot()
+            status,job=request('/api/masld/review-jobs',body);self.assertEqual(status,202)
+            url='/api/masld/review-jobs/'+job['job_id']
+            other=self.store.create_user('other','another-password-123',actor=self.actor)['id'];other_token,_=self.store.login('other','another-password-123')
+            self.assertEqual(request(url,cookie=other_token)[0],404)
+            self.assertEqual(request(url+'/result',cookie=other_token)[0],404)
+            for _ in range(100):
+                _,state=request(url)
+                if state['status']!='running':break
+                time.sleep(.02)
+            self.assertEqual(state['status'],'done')
+            status,report=request(url+'/result');self.assertEqual(status,200);self.assertEqual(report['summary']['saveable'],4)
+            after=self.store.snapshot()
+            for table in ('mice','metrics','measurements'):self.assertEqual(before[table],after[table])
+            server.masld_jobs.ttl=-1;self.assertEqual(request(url)[0],410)
+        finally:server.shutdown();server.server_close();thread.join()
+
+
+class MasldJobTests(unittest.TestCase):
+    setUp=MasldTests.setUp
+    tearDown=MasldTests.tearDown
+    def test_running_preview_is_bounded_and_failure_releases_slot(self):
+        import threading,time
+        from unittest.mock import patch
+        from scripts.imports.masld_jobs import ReviewJobs
+        uid=self.store.stage('Exp 2.xlsx',base64.b64encode(workbook()).decode(),self.actor,kind='masld')['upload_id']
+        slot=threading.BoundedSemaphore(1);jobs=ReviewJobs(self.store,slot);started=threading.Event();release=threading.Event()
+        def fail(*args):started.set();release.wait(3);raise Problem('Source changed',409)
+        with patch('scripts.imports.masld_jobs.review',side_effect=fail):
+            job=jobs.start([uid],self.actor);self.assertTrue(started.wait(1))
+            with self.assertRaises(Problem):jobs.start([uid],self.actor)
+            release.set()
+            for _ in range(100):
+                status=jobs.status(job['job_id'],self.actor)
+                if status['status']=='failed':break
+                time.sleep(.02)
+            self.assertEqual(status['error_status'],409)
+            for _ in range(100):
+                if slot.acquire(blocking=False):slot.release();break
+                time.sleep(.02)
+            else:self.fail('Preview did not release import slot')
+        jobs.close()
