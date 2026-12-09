@@ -46,8 +46,8 @@ function fitCharts(){
   },0);
   const top=scatter?16:Math.min(card.getBoundingClientRect().top+scrollY,90+card.getBoundingClientRect().top-view.getBoundingClientRect().top);
   const available=Math.max(180,innerHeight-Math.max(16,top)-chrome-24),w=Number(svg.getAttribute('width')),h=Number(svg.getAttribute('height'));
-  // Keep large matrices readable; excess rows/columns scroll inside the chart.
-  const scale=scatter?Math.min(1,frame.clientWidth/w,available/h):Math.min(1,Math.max(.8,available/h));
+  // Fit every row, column and legend inside the available display area.
+  const scale=Math.min(1,frame.clientWidth/w,available/h);
   svg.style.width=(w*scale)+'px';svg.style.height=(h*scale)+'px';frame.style.maxHeight=available+'px';
  }
 }

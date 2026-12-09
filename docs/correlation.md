@@ -55,3 +55,7 @@ Verified locally at 1280×720 and 600×850: dataset selection, axis defaults, ge
 On-screen plots now reserve space for card headings, descriptions and table summaries. Scatter plots never grow beyond their native 900px width and shrink with available viewport height. Heatmaps fit the available height down to 80% scale; larger matrices scroll inside the chart to preserve readable labels. Resizing, returning to Results, and changing the inspected point update the fit. SVG/PNG exports still use the full-size generated SVG, without the display-only dimensions.
 
 Browser checks: 1920×929 and 1920×845 (portal content height), 1280×720, and 600×850. At 1920×845 the heatmap card ends at y=807 with all chart content visible, and the scatter card ends at y=816. At 600px there is no document horizontal overflow.
+
+## Full heatmap fit (current behavior)
+
+At the user’s request, heatmaps now fit both width and height without internal scrolling. All rows, columns and legend scale together; large matrices therefore have smaller text. This supersedes the 80% minimum and internal scrolling above. Full-size SVG/PNG exports are unchanged. Verified 52-column and 25-column heatmaps across desktop and 600px widths, including last-column keyboard selection.

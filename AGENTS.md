@@ -1,3 +1,8 @@
+# Heatmap full fit — 2026-12-09
+
+- User requested all heatmap rows/columns/legend visible without internal scrolling. Heatmaps now scale uniformly to both available width and height, with no minimum scale. This supersedes the internal-scroll behavior below. Full-size exports and cell interactions are unchanged.
+- Verified 52-column T Cell at 1280×720 and 25-column Treg at 1920×845 / 600×850: frame and content dimensions match; last-column keyboard selection opens the plot.
+
 # Correlation result sizing — 2026-12-09
 
 - Fit display-only chart dimensions to viewport height after reserving headings, descriptions and collapsed table summaries. Scatter is capped at native 900px width; large heatmaps keep a readable minimum scale and scroll internally. Exports retain full-size SVG dimensions.

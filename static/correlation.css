@@ -22,8 +22,8 @@
 .corr-feature-list input{flex:0 0 auto;margin-top:3px}
 #corr-generate{width:100%;margin:12px 0 8px}
 #corr-state{margin:0;color:#6b3535}#corr-state:empty{display:none}
-.corr-heatmap{max-width:100%;overflow:auto;background:white;border-radius:12px}
-.corr-heatmap svg{display:block;max-width:none}
+.corr-heatmap{max-width:100%;overflow:visible;background:white;border-radius:12px}
+.corr-heatmap svg{display:block;max-width:100%;margin:0 auto}
 .corr-scatter-svg{max-width:100%;overflow:auto}
 .corr-scatter-svg svg{display:block;width:100%;max-width:900px;height:auto;margin:0 auto;background:white}
 #corr-scatter{scroll-margin-top:16px}
