@@ -31,6 +31,40 @@ class MasldTests(unittest.TestCase):
         return self.store.stage(filename,base64.b64encode(raw if raw is not None else workbook()).decode(),self.actor,kind='masld')['upload_id']
     def counts(self):
         with self.store.db() as c:return [c.execute('SELECT count(*) FROM '+t).fetchone()[0] for t in ('mice','metrics','measurements','events')]
+    def test_confirmed_exp4_date_preserves_source_and_other_holds(self):
+        import datetime as dt
+        from scripts.imports import polish_masld as parser
+        w=openpyxl.Workbook();w.active.title='Description - Experiment';w.active['A8']='Experiment 4'
+        a=w.create_sheet('Available Material for future');a.append([31,'HH1-00031'])
+        sheet=w.create_sheet('Metabolic Biochemical outcomes')
+        sheet['B33']='ID';sheet['C33']='Lab-ID';sheet['B34']='HH1-00031';sheet['C34']=31
+        for cell,value in [('O33',dt.datetime(2025,6,23)),('P33',dt.datetime(1900,1,28,12)),('Q33',dt.datetime(2025,7,7)),('O34',30),('P34',0),('Q34',31)]:sheet[cell]=value
+        def run(roster,sha=parser.EXP4_CONFIRMED_SHA256):
+            return parser.extract({'Exp 4.xlsx':w},{'Exp 4.xlsx':w},roster,[{'file':'Exp 4.xlsx','sha256':sha}],archive_cells=False)
+        rows=run({'31':{'experiment':'Exp4'}})['measurements']
+        self.assertEqual([x['timepoint'] for x in rows],['2025-06-23','2025-07-01','2025-07-07'])
+        self.assertTrue(all(x['status']=='ready' for x in rows))
+        self.assertEqual(rows[1]['value'],0)
+        correction=rows[1]['date_correction']
+        self.assertEqual(correction['corrected_date'],'2025-07-01')
+        self.assertIn('1900-01-28',correction['original_date'])
+        self.assertEqual(correction['reason'],parser.EXP4_DATE_REASON)
+        self.assertEqual(correction['source_sha256'],parser.EXP4_CONFIRMED_SHA256)
+        self.assertNotIn('date_correction',rows[0]);self.assertNotIn('date_correction',rows[2])
+        self.assertEqual(sheet['P33'].value,dt.datetime(1900,1,28,12))
+        held=run({})['measurements']
+        self.assertTrue(all('ID_NOT_IN_ROSTER_OR_AMBIGUOUS' in x['review_reason'] for x in held))
+        self.assertTrue(all('DATE_' not in x['review_reason'] for x in held))
+        unchanged=run({'31':{'experiment':'Exp4'}},'changed bytes')['measurements']
+        self.assertTrue(all('DATE_TIMELINE_REQUIRES_REVIEW' in x['review_reason'] for x in unchanged))
+        self.assertEqual(unchanged[1]['timepoint'],'1900-01-28')
+        for file,sha,name in [('Exp 9.xlsx',parser.EXP4_CONFIRMED_SHA256,sheet.title),('Exp 4.xlsx','changed',sheet.title),('Exp 4.xlsx',parser.EXP4_CONFIRMED_SHA256,'Other')]:
+            self.assertEqual(parser.confirmed_weight_date(file,sha,name,sheet['P33']),sheet['P33'].value)
+        sheet['P34']=dt.datetime(1900,1,28,12)
+        self.assertEqual(parser.confirmed_weight_date('Exp 4.xlsx',parser.EXP4_CONFIRMED_SHA256,sheet.title,sheet['P34']),sheet['P34'].value)
+        sheet['P33']=dt.datetime(1900,1,29,12)
+        self.assertEqual(parser.confirmed_weight_date('Exp 4.xlsx',parser.EXP4_CONFIRMED_SHA256,sheet.title,sheet['P33']),sheet['P33'].value)
+
     def test_shifted_weight_headers_all_blocks_and_contradictory_timeline(self):
         import datetime as dt
         w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Metabolic Biochemical outcomes']

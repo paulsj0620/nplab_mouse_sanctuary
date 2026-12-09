@@ -1,3 +1,8 @@
+# Confirmed Exp4 Body weight date — 2026-12-09
+
+- Source owner confirmed Metabolic Biochemical outcomes!P33 is 2025-07-01, not 1900-01-28 12:00. MASLD v6 normalizes only the pinned Exp4 source SHA256, exact header and original value, retaining raw data and correction provenance. Exp8 correction remains unchanged.
+- Full source audit: 10 affected weights normalized, Exp4 timeline holds cleared; all 290 weights retain unresolved mouse-ID holds. No guessed roster mapping or research DB writes. Existing 2,550 stored weights still match sources. Required Python suite: 56 tests passed, including scoped correction, immutable raw header, valid zero and retained ID holds.
+
 # Dataset toolbar alignment — 2026-12-09
 
 - Explicit row direction prevents the shared label column style from stacking the selected-only checkbox above its caption. Filter and expand/collapse buttons sit together in a compact, left-aligned toolbar. Verified EN desktop and KO 600px without horizontal overflow. Display-only change.
