@@ -37,3 +37,9 @@ config/backup.json
 # Research consolidation and strategy assets: never deploy through Git
 masld_projectdata/
 outputs/
+
+# Local correlation reference images and archive (NFC / NFD filenames)
+/마우스_생츄어리ㅣㅣㅣㅣ/
+/마우스_생츄어리ㅣㅣㅣㅣ.zip
+/마우스_생츄어리ㅣㅣㅣㅣ/
+/마우스_생츄어리ㅣㅣㅣㅣ.zip
