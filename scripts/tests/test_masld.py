@@ -31,6 +31,59 @@ class MasldTests(unittest.TestCase):
         return self.store.stage(filename,base64.b64encode(raw if raw is not None else workbook()).decode(),self.actor,kind='masld')['upload_id']
     def counts(self):
         with self.store.db() as c:return [c.execute('SELECT count(*) FROM '+t).fetchone()[0] for t in ('mice','metrics','measurements','events')]
+    def test_shifted_weight_headers_all_blocks_and_contradictory_timeline(self):
+        import datetime as dt
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Metabolic Biochemical outcomes']
+        a=w['Available Material for future'];a.append([184,'HH1-00001']);a.append([185,'HH1-00002'])
+        for hr,date in [(4,dt.datetime(2025,10,6)),(9,dt.datetime(2026,1,5)),(14,dt.datetime(2026,2,16))]:
+            for col,value in enumerate(['ID','Lab-ID','Cage','Group',date,'13.4'],1):s.cell(hr,col,value)
+            for r,alias in [(hr+1,'HH1-00001'),(hr+2,'HH1-00002')]:
+                s.cell(r,1,alias);s.cell(r,2,r);s.cell(r,5,20+r);s.cell(r,6,r)
+        s['G4']=dt.datetime(2026,11,24);s['G5']=40;s['G6']=41
+        s['G14']='Liver';s['G15']=1;s['G16']=0
+        s['G8']='End'  # Annotation outside the sample block is not a measurement.
+        out=io.BytesIO();w.save(out);uid=self.stage(out.getvalue());report=masld.review(self.store,[uid],self.actor)
+        rows=[r for r in report['records'] if r['source_sheet']==s.title]
+        self.assertEqual(len(rows),16)
+        self.assertTrue(all(r['status'] in ('review','conflict') for r in rows))
+        self.assertEqual({r['mouse_id'] for r in rows},{'184','185'})
+        self.assertEqual(len([r for r in rows if 'DATE_TIMELINE_REQUIRES_REVIEW' in r['reasons']]),8)
+        self.assertTrue(any(r['status']=='conflict' for r in rows))
+        self.assertTrue(all(r['sources'][0]['source_header_cell'] for r in rows))
+        self.assertTrue(any(r['value']==0 for r in rows))
+        self.assertNotIn('G8',{r['source_cell'] for r in rows})
+
+    def test_blank_ids_in_parallel_glucose_tables_are_held_not_skipped(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Metabolic Biochemical outcomes']
+        s['A20']='ITT';s['M20']='OGTT'
+        for start in (2,14):
+            s.cell(21,start,'ID');s.cell(21,start+1,'Bodyweight')
+            for col,minute in enumerate([0,15,30,60,90,120],start+3):s.cell(21,col,minute)
+            s.cell(22,start+1,25);s.cell(22,start+3,0);s.cell(22,start+4,7)
+        s['J23']='injektion glucose'  # A prose note is not a missing-ID sample.
+        out=io.BytesIO();w.save(out);report=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        rows=[r for r in report['records'] if r['source_sheet']==s.title]
+        self.assertEqual(len(rows),14)
+        self.assertTrue(all(r['status']=='review' and not r['mouse_id'] and 'MISSING_MOUSE_ID' in r['reasons'] for r in rows))
+        self.assertEqual({r['source_id_cell'] for r in rows},{'B22','N22'})
+        self.assertEqual(sum(r['value']==0 for r in rows),2)
+        self.assertEqual(sum(r['value'] is None for r in rows),8)
+        self.assertEqual(len([x for x in report['issues'] if x['code']=='MISSING_MOUSE_ID' and x['cell']]),2)
+
+    def test_wrong_roster_experiment_and_theme_condition_legend_are_visible(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));a=w['Available Material for future']
+        a.append([184,'HH1-00001'])
+        with self.store.db() as c:c.execute("UPDATE mice SET experiment='Exp3' WHERE mouse_id='184'")
+        s=w['Liver Histology and genes'];s['C5']='mouse which has tumor'
+        fill=openpyxl.styles.PatternFill('solid',fgColor=openpyxl.styles.Color(theme=5,tint=.8))
+        s['C5'].fill=fill;s['A10'].fill=fill
+        out=io.BytesIO();w.save(out);report=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        self.assertTrue(any(x['code']=='ROSTER_EXPERIMENT_MISMATCH' and x['mouse_id']=='184' for x in report['issues']))
+        notes=[x for x in report['issues'] if x['code']=='SOURCE_CONDITION_LEGEND_REQUIRES_REVIEW']
+        self.assertEqual(len(notes),1);self.assertEqual(notes[0]['mouse_id'],'185')
+        self.assertTrue(all(r['status'] in ('ready','missing') for r in report['records'] if r['mouse_id']=='185'))
+        with self.store.db() as c:self.assertEqual(c.execute("SELECT note FROM mice WHERE mouse_id='185'").fetchone()[0],'')
+
     def test_dynamic_roster_shifted_header_zero_missing_and_no_preview_writes(self):
         raw=workbook(shift=3);uid=self.stage(raw);before=self.counts();r=masld.review(self.store,[uid],self.actor)
         self.assertEqual(self.counts(),before);self.assertEqual(r['summary']['ready'],3);self.assertEqual(r['summary']['missing'],1)

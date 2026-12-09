@@ -73,12 +73,16 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         if 'Available Material for future' not in w:continue
         s=w['Available Material for future']
         for row in s:
-            mid=row[0].value;pyret=text(row[1].value)
+            mid=row[0].value;pyret=text(row[1].value) if len(row)>1 else ''
             if isinstance(mid,(int,float)) and not isinstance(mid,bool) and float(mid).is_integer() and pyret.startswith('HH1-'):
                 mid=str(int(mid))
                 if mid in roster:
                     aliases[pyret].add(mid)
-                    alias_rows.append(dict(mouse_id=mid,alias=pyret,earmark=row[2].value,source_file=f,source_sheet=s.title,source_cell=row[1].coordinate))
+                    if roster[mid]['experiment']!=experiment(f):
+                        issue('ROSTER_EXPERIMENT_MISMATCH',f,s.title,row[0].coordinate,
+                              f'Mouse {mid}: roster {roster[mid]["experiment"]}; workbook {experiment(f)}. Alias is not reassigned.',mid,
+                              'Confirm the experiment-specific ID mapping; never infer it from row order')
+                    alias_rows.append(dict(mouse_id=mid,alias=pyret,earmark=row[2].value if len(row)>2 else None,source_file=f,source_sheet=s.title,source_cell=row[1].coordinate))
     for alias,ids in aliases.items():
         if len(ids)>1:issue('ALIAS_CONFLICT','','',alias,','.join(sorted(ids)))
     def resolve(raw,exp):
@@ -161,6 +165,10 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         s=w['Liver Histology and genes']
         hist_headers=[r for r in range(1,s.max_row+1) if 'PSR' in text(s.cell(r,3).value).upper() and any(x in text(s.cell(r,4).value).upper() for x in ('HE','H&E'))]
         hr=hist_headers[0] if len(hist_headers)==1 else None
+        # Theme colors carry meaning only through an explicit source legend.
+        tumor_legends=[cell for row in s for cell in row
+                       if text(cell.value).casefold() in ('mouse which has tumor','mouse which has tumour')
+                       and cell.fill.patternType=='solid']
         for r in range((hr+1) if hr else s.max_row+1,s.max_row+1):
             id_cell=s.cell(r,1);raw=id_cell.value
             normalized,annotation=histology_id(raw)
@@ -173,6 +181,11 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             candidate=resolve(normalized,exp) if normalized else None
             mid=candidate if not annotation or condition else None
             holds=[]
+            for legend in tumor_legends:
+                if id_cell._style and legend._style and id_cell._style.fillId==legend._style.fillId:
+                    issue('SOURCE_CONDITION_LEGEND_REQUIRES_REVIEW',f,s.title,id_cell.coordinate,
+                          f'ID {text(raw)!r} matches tumor legend {legend.coordinate}; roster note: {roster.get(candidate,{}).get("note","") or "none"}.',
+                          candidate or '', 'Compare source legend, experiment description and mouse notes; do not infer exclusion or overwrite notes')
             if annotation and not condition:holds.append('ANNOTATED_MOUSE_ID_REQUIRES_REVIEW')
             if red_annotation(id_cell):holds.append('SOURCE_ID_COLOR_ANNOTATION')
             if id_cell.data_type=='f':holds.append('SOURCE_ID_FORMULA_REQUIRES_REVIEW')
@@ -211,26 +224,46 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 count=h.startswith('#');gate=h.replace('%','').replace('#','').replace(' in singlet','').replace(' insinglet','').replace(' count','').strip()
                 add(f,s.title,r,c,mid,'Flow cytometry','Absolute Count' if count else 'Frequency','cells/µL' if count else '%',organ,'Granulopoiesis Panel',gate,'Calculated cells per microlitre (user confirmed 2026-11-10)' if count else 'singlet',raw_id=sample,hold=hold,header=h)
         s=w['Metabolic Biochemical outcomes'];sn=s.title
-        weight_headers=[r for r in range(1,s.max_row+1) if text(s.cell(r,2).value)=='ID' and text(s.cell(r,3).value)=='Lab-ID']
-        last_date=None
-        for hr in weight_headers:
-            last_date=None
-            for c in range(5,s.max_column+1):
+        # Locate ID/Lab-ID headers instead of assuming they are in B/C.
+        weight_headers=[(r,c) for r in range(1,s.max_row+1) for c in range(1,s.max_column)
+                        if text(s.cell(r,c).value)=='ID' and text(s.cell(r,c+1).value)=='Lab-ID']
+        dated=[s.cell(r,c) for r,idc in weight_headers for c in range(idc+2,s.max_column+1)
+               if isinstance(s.cell(r,c).value,dt.datetime)]
+        # A contradictory full-date timeline also makes the apparently valid
+        # dates in these blocks unsafe. Keep all dates verbatim for review.
+        timeline_bad=any(cell.value.year<2020 for cell in dated) or any(
+            later.value.date()<earlier.value.date() for earlier,later in zip(dated,dated[1:]))
+        if timeline_bad:
+            issue('DATE_TIMELINE_REQUIRES_REVIEW',f,sn,','.join(cell.coordinate for cell in dated),
+                  '; '.join(f'{cell.coordinate}={cell.value.isoformat()}' for cell in dated),
+                  action='Confirm the full timeline, including yearless and repeated dates, before importing new weights')
+        for hi,(hr,idc) in enumerate(weight_headers):
+            last_date=None;columns=[]
+            for c in range(idc+2,s.max_column+1):
                 hv=s.cell(hr,c).value;h=text(hv);hold='';timepoint='endpoint';name='';unit='';organ=''
                 if isinstance(hv,dt.datetime):
                     name='Body weight';unit='g';timepoint=hv.date().isoformat()
                     if hv.year<2020 or (last_date and hv.date()<=last_date):hold='DATE_ORDER_OR_YEAR_REQUIRES_REVIEW'
                     else:last_date=hv.date()
+                    if timeline_bad:hold='; '.join(filter(None,[hold,'DATE_TIMELINE_REQUIRES_REVIEW']))
                 elif re.fullmatch(r'\d{1,2}\.\d{1,2}\.?',h):name='Body weight';unit='g';timepoint='source-date:'+h;hold='DATE_YEAR_UNSPECIFIED'
                 elif any(x in h.lower() for x in ('liver','bat','scwat','sc wat','gowat')):
                     name='Tissue weight';organ='Liver' if 'liver' in h.lower() else ('BAT' if 'bat' in h.lower() else ('scWAT' if 'sc' in h.lower() else 'goWAT'));unit='g' if '(g)' in h else '';hold='' if unit else 'TISSUE_WEIGHT_UNIT_UNSPECIFIED'
                 elif 'weight gain' in h.lower():name='Body weight gain';unit='%' if '%' in h else 'g';hold='DERIVED_ENDPOINT_REQUIRES_REVIEW'
                 else:continue
                 if hold:issue(hold,f,sn,s.cell(hr,c).coordinate,h)
-                for r in range(hr+1,s.max_row+1):
-                    alias=text(s.cell(r,2).value)
-                    if not alias.startswith('HH1-'):break
-                    add(f,sn,r,c,resolve(alias,exp),'Metabolic outcome',name,unit,organ=organ,timepoint=timepoint,raw_id=alias,hold=hold,header=h)
+                columns.append((c,name,unit,organ,timepoint,hold,h))
+            end=weight_headers[hi+1][0] if hi+1<len(weight_headers) else s.max_row+1
+            for r in range(hr+1,end):
+                alias=text(s.cell(r,idc).value)
+                has_values=any(s.cell(r,col[0]).value is not None for col in columns)
+                if not alias.startswith('HH1-') and not (not alias and has_values and isinstance(s.cell(r,idc+1).value,(int,float))):break
+                mid=resolve(alias,exp) if alias else None
+                if not alias:issue('MISSING_MOUSE_ID',f,sn,s.cell(r,idc).coordinate,'Weight row has measurements but no ID. Values held.')
+                for c,name,unit,organ,timepoint,hold,h in columns:
+                    add(f,sn,r,c,mid,'Metabolic outcome',name,unit,organ=organ,timepoint=timepoint,raw_id=alias,
+                        hold='; '.join(filter(None,[hold,'MISSING_MOUSE_ID' if not alias else ''])),header=h,
+                        id_metadata={'source_id_cell':s.cell(r,idc).coordinate,'source_header_cell':s.cell(hr,c).coordinate})
         for hr in range(1,s.max_row+1):
             if text(s.cell(hr,1).value)!='EXP' or text(s.cell(hr,5).value)!='Cholesterin':continue
             started=False
@@ -259,7 +292,11 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 if not block['head']:continue
                 test=block['test'];head=block['head'];times=block['times']
                 raw=s.cell(r,block['idc']).value
-                if raw is None:continue
+                weights=[c for c in range(block['start'],min(times)) if text(s.cell(head,c).value)=='Bodyweight']
+                if raw is None and not any(isinstance(s.cell(r,c).value,(int,float)) or s.cell(r,c).data_type=='f' for c in [*times,*weights]):continue
+                if raw is None:
+                    issue('MISSING_MOUSE_ID',f,sn,s.cell(r,block['idc']).coordinate,
+                          f'{test} row has measurements but no ID. Values held; row order is not an identity.')
                 # Each side-by-side table has its own ID, cage, times and test-day weight.
                 pyrets=[v for c,v in local.items() if c<min(times) and v.startswith('HH1-')]
                 mid=resolve(pyrets[0],exp) if pyrets else None
@@ -273,9 +310,9 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                     elif exp in ('Exp6','Exp7'):
                         if isinstance(s.cell(r,block['start']).value,(int,float)):block['cage']=int(s.cell(r,block['start']).value)
                         candidates=cage_map[(exp,block['cage'],text(raw))];mid=next(iter(candidates)) if len(candidates)==1 else None
-                for c,minute in times.items():add(f,sn,r,c,mid,'Metabolic outcome',test,'',timepoint=f'{minute} min',raw_id=pyrets[0] if pyrets else raw,hold='GLUCOSE_UNIT_UNSPECIFIED',header=str(minute))
+                for c,minute in times.items():add(f,sn,r,c,mid,'Metabolic outcome',test,'',timepoint=f'{minute} min',raw_id=pyrets[0] if pyrets else raw,hold='GLUCOSE_UNIT_UNSPECIFIED'+('; MISSING_MOUSE_ID' if raw is None else ''),header=str(minute),id_metadata={'source_id_cell':s.cell(r,block['idc']).coordinate,'source_header_cell':s.cell(head,c).coordinate})
                 for c in range(block['start'],min(times)):
-                    if text(s.cell(head,c).value)=='Bodyweight':add(f,sn,r,c,mid,'Metabolic outcome','Body weight','g',timepoint=test+' test day',raw_id=raw,hold='TEST_DAY_WEIGHT_UNIT_UNSPECIFIED')
+                    if text(s.cell(head,c).value)=='Bodyweight':add(f,sn,r,c,mid,'Metabolic outcome','Body weight','g',timepoint=test+' test day',raw_id=raw,hold='TEST_DAY_WEIGHT_UNIT_UNSPECIFIED'+('; MISSING_MOUSE_ID' if raw is None else ''),id_metadata={'source_id_cell':s.cell(r,block['idc']).coordinate,'source_header_cell':s.cell(head,c).coordinate})
     # Exact duplicates merge only at the complete observation identity. Conflicts hold all versions.
     buckets=collections.defaultdict(list)
     for rec in records:
@@ -291,7 +328,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             rec=vs[0].copy();rec['record_id']='O'+digest([key,ix]);rec['source_count']=len(vs);duplicates+=len(vs)-1
             if conflict:rec['status']='review';rec['review_reason']+='; CONFLICTING_OBSERVATIONS'
             consolidated.append(rec)
-            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','mouse_condition_note') if k in source}))
+            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','source_header_cell','mouse_condition_note') if k in source}))
     # Complete cell archive: annotations, formula text and out-of-roster material are retained.
     source_cells=[]
     for f,w in (books.items() if archive_cells else []):

@@ -29,6 +29,8 @@
   SOURCE_EXPERIMENT_MISMATCH:['Source experiment differs from roster','원본 실험과 마우스 명단 불일치'],
   GLUCOSE_UNIT_UNSPECIFIED:['Glucose unit not specified','혈당 단위 미지정'],
   DATE_YEAR_UNSPECIFIED:['Date has no year','날짜의 연도 미지정'],
+  MISSING_MOUSE_ID:['Measurement row has no mouse ID','측정 행에 마우스 ID 없음'],
+  DATE_TIMELINE_REQUIRES_REVIEW:['Weight timeline contains contradictory dates','체중 측정 날짜 간 모순 확인 필요'],
   DATE_ORDER_OR_YEAR_REQUIRES_REVIEW:['Date order or year requires review','날짜 순서 또는 연도 확인 필요']
  };
  const reasons=r=>r.reasons.map(k=>reasonLabels[k]?t(...reasonLabels[k]):k).join('; ');
@@ -48,7 +50,7 @@
   el('summary').innerHTML=['ready','missing','duplicate','conflict','review'].map(k=>`<div><span>${esc(labels[k])}</span><strong>${s[k]}</strong></div>`).join('');
   el('save-summary').textContent=t(`${s.saveable} new observations can be saved. ${s.review+s.conflict} held; ${s.duplicate} duplicates skipped. ${s.exact_duplicates_merged} identical source observations merged.`,`${s.saveable}개 신규 관측값 저장 가능 · ${s.review+s.conflict}개 보류 · ${s.duplicate}개 기존/동일 중복 제외 · 원본 동일 관측값 ${s.exact_duplicates_merged}개 통합`);
   el('coverage-table').innerHTML=table([t('File','파일'),t('Sheet','시트'),t('Nonempty cells','값 있는 셀'),t('Extracted observations','추출 관측값'),t('Unmapped numeric cells','미매핑 숫자 셀')],report.coverage.map(x=>[esc(x.source_file),esc(x.sheet),x.nonempty_cells,x.observations,x.unmapped_numeric_count||0]));
-  el('issues').innerHTML=report.issues.length?table([t('Issue','문제'),t('Source','출처'),t('Details','상세')],report.issues.map(x=>[esc(x.code),esc([x.source_file,x.sheet,x.cell].filter(Boolean).join(' · ')),esc(x.detail)])):'<p>'+t('No extraction issues.','추출 문제 없음.')+'</p>';
+  el('issues').innerHTML=report.issues.length?table([t('Issue','문제'),t('Source','출처'),t('Details','상세'),t('Next step','확인할 사항')],report.issues.map(x=>[esc(reasonLabels[x.code]?t(...reasonLabels[x.code]):x.code),esc([x.source_file,x.sheet,x.cell].filter(Boolean).join(' · ')),esc(x.detail),esc(x.action)])):'<p>'+t('No extraction issues.','추출 문제 없음.')+'</p>';
   renderRows();updateSave();
  }
  function renderRows(){

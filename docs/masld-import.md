@@ -23,3 +23,17 @@ Histology/qPCR ID cells are normalized independently of their annotations. Integ
 Other suffix meanings, numeric/numeric IDs, missing/unknown IDs, ID formulas and red ID annotations remain held for review. These rows are surfaced as observations rather than silently skipped. A known annotation does not bypass formula, unit, value, experiment or duplicate/conflict validation. Source workbook bytes stay immutable; normalized IDs do not rewrite the originals. Parser version masld-3 invalidates earlier review tokens. Condition notes are preserved in import review and saved measurement provenance, not substituted for the mouse roster's manually maintained note.
 
 Read-only verification against the uploaded Exp 3 source found exactly two newly saveable observations: mouse 29 PSR at C17 and HE at D17. Existing observations were not overwritten. Other pending conflicts and held items require their own review; this ID correction does not resolve them.
+
+## Cross-experiment audit follow-through (2026-12-09)
+
+Parser version `masld-4` finds the ID/Lab-ID columns in weight blocks instead of assuming B/C. All sequential blocks are extracted with source header and ID-cell coordinates. Contradictory full-date timelines are held, including apparently valid dates in the same timeline; yearless dates keep their literal `source-date:` label. Repeated dates with different values remain conflicts. No year or corrected date is guessed.
+
+ITT/OGTT rows with numeric measurements or formulas but a blank ID are retained as held observations, independently for each side-by-side block. The absence of an ID never establishes correspondence by row order. Weight blocks stop at non-sample headers/notes. Misfiled roster aliases are reported against the authoritative experiment. Explicit tumor legends, including Excel theme colors, appear as condition-review issues with source coordinates and the current roster note; they do not automatically change notes, tissue identity or inclusion.
+
+Read-only comparison against all ten uploaded experiment workbooks preserved the identity and value of every previously extracted source observation. The formerly skipped Exp9 weight/tissue and Exp5 glucose/test-day weight cells now appear in review. Their unresolved dates, IDs and units remain held. Source files are not rewritten.
+
+### Absent Histology values
+
+`scripts/maintenance/recover_histology.py` is an explicit, dry-run-by-default maintenance command, separate from normal deployment. It accepts only the SHA-256-pinned, previously confirmed `mouse info with histo mean.xlsx` and its `Sheet1` definition (Liver PSR/HE, percent). It validates existing mouse experiments and metric identities, skips identical values, and aborts on conflicts or a changed expected insertion count. Only absent numeric values are appended. Blank source cells stay in the recovery report, and `Sheet1_t120` is not used.
+
+Apply requires `--apply --expected-new N --reason ...` as well as `--db` and `--upload-id`. Revalidation and inserts occur under one database write lock, with per-measurement source-cell provenance and audit events. Existing measurements, mouse metadata/exclusions, metric definitions and accounts are checked for preservation before commit. No schema migration, source rewriting, guessed ID mapping or automatic backup is performed.

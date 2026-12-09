@@ -1,3 +1,9 @@
+# Cross-experiment data audit follow-through — 2026-12-09
+
+- MASLD v4 finds shifted weight ID/Lab-ID headers, retains blank-ID glucose rows for review, holds contradictory weight timelines, and reports wrong-experiment roster aliases and explicit theme-color condition legends. Source values/IDs and header cells remain traceable; no guessed dates, row-order IDs, automatic exclusions or note overwrites.
+- `scripts/maintenance/recover_histology.py` is a hash-pinned, dry-run-first recovery for the previously confirmed Histology Sheet1. Only absent numeric PSR/HE values can be appended; existing matches skip, conflicts abort, blanks remain held. One transaction preserves existing observations, roster/exclusions, metric definitions and accounts, with source-cell provenance and audit. See docs/masld-import.md.
+- 64 Python and 33 JavaScript regressions passed; all 21,417 previously extracted source observations retained their identities and values. All 2,155 audited skipped numeric cells now appear in held review. Tests now include MASLD and Histology recovery in deployment CI. Research workbook/audit artifacts remain outside Git. Correct ID mappings, ambiguous date headers, conflicting FACS versions and the mouse 160/161 condition-note discrepancy still need source-owner confirmation.
+
 # Histology ID preprocessing — 2026-12-09
 
 - User confirmed Exp3 `29/tumor` is a mouse condition memo, not tumor tissue. Histology/qPCR ID preprocessing separates numeric ID and `tumor`/`tumour` notes (slash/parentheses), preserves raw IDs/cells and condition notes in provenance, and resolves only against the experiment roster. Original XLSX bytes and manually maintained mouse notes remain intact. No automatic exclusion.
