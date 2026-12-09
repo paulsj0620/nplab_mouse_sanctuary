@@ -15,6 +15,9 @@
  let report=null,ids=[],page=0,uploaded=new Map(),working=false,committed=false;
  const statuses=()=>({all:t('All observations','전체'),ready:t('New value','신규 값'),missing:t('New missing value','신규 결측'),duplicate:t('Identical duplicate · skip','동일 중복 · 건너뜀'),conflict:t('Conflict · held','충돌 · 보류'),review:t('Needs review · held','확인 필요 · 보류')});
  const reasonLabels={
+  ANNOTATED_MOUSE_ID_REQUIRES_REVIEW:['Mouse ID includes a tissue/condition annotation; confirm its meaning','마우스 ID에 조직·상태 주석이 포함됨 — 의미 확인 필요'],
+  SOURCE_ID_COLOR_ANNOTATION:['Mouse ID has a source color annotation','마우스 ID 셀의 색상 주석 확인 필요'],
+  SOURCE_ID_FORMULA_REQUIRES_REVIEW:['Mouse ID is a formula; confirm its identity','마우스 ID 수식 확인 필요'],
   ID_NOT_IN_ROSTER_OR_AMBIGUOUS:['Unknown or ambiguous mouse ID','미등록 또는 불명확한 마우스 ID'],
   SOURCE_FORMULA_REQUIRES_REVIEW:['Formula / cached result requires review','수식 및 저장된 계산값 확인 필요'],
   SOURCE_COLOR_ANNOTATION:['Source color annotation','원본 색상 주석'],
@@ -54,8 +57,8 @@
   const rows=report.records.filter(r=>(filter==='all'||r.status===filter)&&(!query||[r.mouse_id,r.raw_id,r.metric,r.source_file,r.source_sheet,r.source_cell,reasons(r)].join(' ').toLowerCase().includes(query)));
   const pages=Math.max(1,Math.ceil(rows.length/100));page=Math.min(page,pages-1);
   el('table').innerHTML=table([t('Status','상태'),'Mouse ID',t('Metric / unit','항목 / 단위'),t('Timepoint','시점'),t('Incoming','가져올 값'),t('Existing','기존 값'),t('Source / details','출처 / 상세')],rows.slice(page*100,page*100+100).map(r=>[
-   `<span class="masld-status masld-${r.status}">${esc(statuses()[r.status])}</span>`,esc(r.mouse_id||r.raw_id||'—'),esc([r.organ,r.panel,r.metric,r.unit].filter(Boolean).join(' · ')),esc(r.timepoint),r.value===null?esc(t('Missing','결측')):esc(r.value),r.existing_id===null?'—':r.existing_value===null?esc(t('Missing','결측')):esc(r.existing_value),
-   `<details><summary>${esc(r.source_file+' · '+r.source_sheet+'!'+r.source_cell)}</summary><p>${esc(reasons(r)||r.missing_reason||t('Validated','검증 완료'))}</p>${r.gate?'<p>'+esc(r.gate)+'</p>':''}<pre>${esc(JSON.stringify({raw_id:r.raw_id,raw_value:r.raw_value,formula:r.source_formula,number_format:r.source_format,scale_factor:r.scale_factor,sources:r.sources},null,2))}</pre></details>`
+   `<span class="masld-status masld-${r.status}">${esc(statuses()[r.status])}</span>`,(r.source_id_annotation?esc(r.candidate_mouse_id||r.normalized_source_id||'—')+'<br><small>'+esc(t('Annotation: ','주석: ')+r.source_id_annotation)+'<br>'+esc((r.mouse_condition_note?t('Mouse condition note','마우스 상태 메모'):t('Identity / sample review required','개체·샘플 확인 필요')))+'</small>':esc(r.mouse_id||r.raw_id||'—')),esc([r.organ,r.panel,r.metric,r.unit].filter(Boolean).join(' · ')),esc(r.timepoint),r.value===null?esc(t('Missing','결측')):esc(r.value),r.existing_id===null?'—':r.existing_value===null?esc(t('Missing','결측')):esc(r.existing_value),
+   `<details><summary>${esc(r.source_file+' · '+r.source_sheet+'!'+r.source_cell)}</summary><p>${esc(reasons(r)||r.missing_reason||t('Validated','검증 완료'))}</p>${r.gate?'<p>'+esc(r.gate)+'</p>':''}<pre>${esc(JSON.stringify({raw_id:r.raw_id,normalized_source_id:r.normalized_source_id,candidate_mouse_id:r.candidate_mouse_id,source_id_annotation:r.source_id_annotation,source_id_cell:r.source_id_cell,mouse_condition_note:r.mouse_condition_note,raw_value:r.raw_value,formula:r.source_formula,number_format:r.source_format,scale_factor:r.scale_factor,sources:r.sources},null,2))}</pre></details>`
   ]));
   if(!rows.length)el('table').textContent=t('No observations match this filter. Check source coverage for unrecognized tables.','조건에 맞는 관측값이 없습니다. 인식되지 않은 표는 원본 처리 범위에서 확인하세요.');
   el('page').textContent=t(`${rows.length} observations · page ${page+1} / ${pages}`,`${rows.length}개 관측값 · ${page+1} / ${pages} 페이지`);

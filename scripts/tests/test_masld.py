@@ -44,6 +44,82 @@ class MasldTests(unittest.TestCase):
             import json
             m=json.loads(c.execute('SELECT mapping FROM uploads WHERE id=?',(uid,)).fetchone()[0]);self.assertEqual(len(m['provenance']),4)
             self.assertEqual({v['sources'][0]['source_cell'] for v in m['provenance'].values()},{'C12','D12','C13','D13'})
+    def test_annotated_histology_ids_are_split_held_and_never_merged(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Liver Histology and genes']
+        s['A9']=' 00184.0 ';s['A10']='184/lesion'
+        s['C9']=4.652;s['C10']=4.652  # Same value still must not deduplicate across samples.
+        s['F8']='Gene A (fold change)';s['F9']=2;s['F10']=3
+        out=io.BytesIO();w.save(out);raw=out.getvalue();uid=self.stage(raw)
+        before=self.counts();r=masld.review(self.store,[uid],self.actor)
+        self.assertEqual(self.counts(),before)
+        held=[x for x in r['records'] if x['source_id_annotation']=='lesion']
+        self.assertEqual(len(held),3)
+        for row in held:
+            self.assertEqual(row['mouse_id'],'')
+            self.assertEqual(row['candidate_mouse_id'],'184')
+            self.assertEqual(row['normalized_source_id'],'184')
+            self.assertEqual(row['raw_id'],'184/lesion')
+            self.assertEqual(row['source_id_cell'],'A10')
+            self.assertEqual(row['status'],'review')
+            self.assertIn('ANNOTATED_MOUSE_ID_REQUIRES_REVIEW',row['reasons'])
+            self.assertEqual(row['sources'][0]['source_id_annotation'],'lesion')
+        self.assertEqual(r['summary']['ready'],3)
+        self.assertEqual(r['summary']['conflict'],0)
+        self.assertNotIn('C10',next(x for x in r['coverage'] if x['sheet']==s.title)['unmapped_numeric_cells'])
+        result=masld.commit(self.store,[uid],self.actor,r['review_token'],'Only unannotated observations',True)
+        self.assertEqual(result['measurements'],3)
+        with self.store.db() as c:
+            self.assertEqual({row[0] for row in c.execute('SELECT source_row FROM measurements')},{9})
+            self.assertEqual(c.execute('SELECT original FROM uploads WHERE id=?',(uid,)).fetchone()[0],raw)
+        repeated=masld.review(self.store,[self.stage(raw)],self.actor)
+        self.assertEqual(repeated['summary']['duplicate'],3)
+        self.assertEqual(repeated['summary']['review'],3)
+
+    def test_confirmed_tumor_note_normalizes_mouse_and_preserves_provenance(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Liver Histology and genes']
+        s['A9']=' 00184 / Tumor ';s['A10']='185 (tumour)'
+        out=io.BytesIO();w.save(out);uid=self.stage(out.getvalue());r=masld.review(self.store,[uid],self.actor)
+        self.assertEqual(r['summary']['ready'],3);self.assertEqual(r['summary']['missing'],1)
+        for row in r['records']:
+            self.assertIn(row['mouse_id'],('184','185'))
+            self.assertEqual(row['candidate_mouse_id'],row['mouse_id'])
+            self.assertIn(row['mouse_condition_note'],('Tumor','tumour'))
+            self.assertEqual(row['sources'][0]['mouse_condition_note'],row['mouse_condition_note'])
+        masld.commit(self.store,[uid],self.actor,r['review_token'],'User confirmed tumor is a mouse condition',True)
+        import json
+        with self.store.db() as c:
+            mapping=json.loads(c.execute('SELECT mapping FROM uploads WHERE id=?',(uid,)).fetchone()[0])
+            self.assertEqual(len(mapping['provenance']),4)
+            self.assertTrue(all(v['sources'][0]['mouse_condition_note'] for v in mapping['provenance'].values()))
+            self.assertEqual({v[0] for v in c.execute('SELECT mouse_id FROM measurements')},{'184','185'})
+        uid=self.stage(out.getvalue());r=masld.review(self.store,[uid],self.actor)
+        self.assertEqual(r['summary']['duplicate'],4)
+        s['C9']=99;out=io.BytesIO();w.save(out)
+        r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        self.assertEqual(r['summary']['conflict'],1);self.assertEqual(r['summary']['saveable'],0)
+
+    def test_histology_unresolved_ids_and_id_annotations_remain_visible(self):
+        w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Liver Histology and genes']
+        labels=['184 / lesion','185 (sample)','184/185',None,'unknown','=184','999/tumor',True,'184.5']
+        for n,label in enumerate(labels,9):
+            s.cell(n,1).value=label;s.cell(n,3,1);s.cell(n,4,0)
+        s.cell(18,1,'185');s.cell(18,3,2);s.cell(18,4,0)
+        s['A18'].font=openpyxl.styles.Font(color='FFFF0000')
+        out=io.BytesIO();w.save(out);r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        self.assertEqual(r['summary']['total'],20)
+        self.assertEqual(r['summary']['saveable'],0)
+        for row in r['records']:
+            self.assertEqual(row['status'],'review')
+            if row['source_id_cell'] in ('A11','A12','A13','A14','A16','A17'):
+                self.assertEqual(row['candidate_mouse_id'],'')
+            if row['source_id_cell']=='A14':self.assertIn('SOURCE_ID_FORMULA_REQUIRES_REVIEW',row['reasons'])
+            if row['source_id_cell']=='A18':self.assertIn('SOURCE_ID_COLOR_ANNOTATION',row['reasons'])
+            if row['source_id_cell']=='A15':
+                self.assertEqual(row['normalized_source_id'],'999');self.assertEqual(row['candidate_mouse_id'],'')
+        with self.store.db() as c:c.execute("UPDATE mice SET experiment='Exp3' WHERE mouse_id='184'")
+        r=masld.review(self.store,[self.stage(out.getvalue())],self.actor)
+        self.assertTrue(all(x['candidate_mouse_id']=='' for x in r['records'] if x['normalized_source_id']=='184'))
+
     def test_repeat_skip_and_changed_value_conflict_never_overwrite(self):
         uid=self.stage();r=masld.review(self.store,[uid],self.actor);masld.commit(self.store,[uid],self.actor,r['review_token'],'first',True)
         uid=self.stage();r=masld.review(self.store,[uid],self.actor);self.assertEqual(r['summary']['duplicate'],4);self.assertEqual(r['summary']['saveable'],0)

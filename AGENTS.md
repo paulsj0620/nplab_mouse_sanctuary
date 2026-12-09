@@ -1,3 +1,9 @@
+# Histology ID preprocessing — 2026-12-09
+
+- User confirmed Exp3 `29/tumor` is a mouse condition memo, not tumor tissue. Histology/qPCR ID preprocessing separates numeric ID and `tumor`/`tumour` notes (slash/parentheses), preserves raw IDs/cells and condition notes in provenance, and resolves only against the experiment roster. Original XLSX bytes and manually maintained mouse notes remain intact. No automatic exclusion.
+- Numeric text/whitespace/leading zeroes normalize; unknown suffixes, ambiguous/missing IDs, ID formulas and ID color annotations are visible held observations. Never silently omit them or strip arbitrary suffixes. See docs/masld-import.md.
+- 45 Python regressions passed. Checks include ordinary/unknown-annotation same-value separation, canonical IDs, source immutability, qPCR, missing/zero, wrong experiment, duplicates/conflicts and saved annotation provenance. Production read-only preview identified only two new values for mouse 29; other existing conflicts/holds stay unchanged.
+
 # Individual Body weight trends — 2026-12-09
 
 - Data → By mouse → Body weight now prioritizes an interactive time-course chart, first/latest/change summaries, and point-to-edit inspection. Filters and original paginated records are collapsed by default. See [Data browser and scientific display contract](docs/data-browser.md).

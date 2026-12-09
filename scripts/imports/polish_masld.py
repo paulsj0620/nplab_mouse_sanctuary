@@ -37,6 +37,19 @@ def red_annotation(cell):
     return any(isinstance(v,str) and v.upper() in ('FFFF0000','00FF0000','FFFFC7CE') for v in colors)
 
 
+def histology_id(raw):
+    """Split source labels while retaining the annotation separately."""
+    value=text(raw)
+    if re.fullmatch(r'[0-9]+(?:\.0)?',value):
+        return str(int(value.split('.')[0])), ''
+    # Numeric/numeric labels (29/30) are ambiguous, not an annotated mouse 29.
+    match=re.fullmatch(r'([0-9]+)\s*(?:/\s*([^/]+)|\(\s*([^()]+)\s*\))',value)
+    if match:
+        annotation=text(match[2] or match[3])
+        if any(c.isalpha() for c in annotation):return str(int(match[1])),annotation
+    return '', ''
+
+
 def extract(books, cached, roster, sources=None, archive_cells=True):
     """Extract in memory. Inputs are never saved; caller supplies the current roster."""
     roster={str(k):{**v,'experiment':re.sub(r'\s+','',text(v.get('experiment')))} for k,v in roster.items()}
@@ -93,7 +106,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 if mid:
                     cage_map[(exp,int(cage.split('-')[-1]),text(ear))].add(mid)
                     ear_map[(exp,roster[mid]['diet'],text(ear))].add(mid)
-    def add(f,s,r,c,mid,category,name,unit,organ='',panel='',gate='',denominator='',timepoint='endpoint',raw_id='',hold='',header=''):
+    def add(f,s,r,c,mid,category,name,unit,organ='',panel='',gate='',denominator='',timepoint='endpoint',raw_id='',hold='',header='',id_metadata=None):
         cell=books[f][s].cell(r,c);raw=cell.value;v=raw;formula='';reasons=[]
         if hold:reasons.append(hold)
         if not mid:reasons.append('ID_NOT_IN_ROSTER_OR_AMBIGUOUS')
@@ -114,6 +127,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         metric='M'+digest(identity)
         defs.setdefault(metric,dict(metric_id=metric,category=category,name=name,unit=unit,organ=organ,panel=panel,gate=gate,display_gate=gate.rsplit('/',1)[-1],denominator=denominator))
         rec=dict(mouse_id=mid or '',metric_id=metric,timepoint=timepoint,replicate='1',value=normalized,missing_reason=missing,status='review' if reasons else ('missing' if v is None else 'ready'),review_reason='; '.join(sorted(set(reasons))),raw_id=text(raw_id),raw_value=raw,source_formula=formula,source_format=cell.number_format,scale_factor=scale,source_header=header,source_file=f,source_sheet=s,source_cell=cell.coordinate)
+        rec.update(id_metadata or {})
         records.append(rec);used.add((f,s,cell.coordinate))
     for f,w in books.items():
         if f=='Mouse-info.xlsx':continue
@@ -148,13 +162,37 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         hist_headers=[r for r in range(1,s.max_row+1) if 'PSR' in text(s.cell(r,3).value).upper() and any(x in text(s.cell(r,4).value).upper() for x in ('HE','H&E'))]
         hr=hist_headers[0] if len(hist_headers)==1 else None
         for r in range((hr+1) if hr else s.max_row+1,s.max_row+1):
-            raw=s.cell(r,1).value
-            if not isinstance(raw,(int,float)):continue
-            mid=resolve(raw,exp)
-            for c,name in [(3,'PSR'),(4,'HE')]:add(f,s.title,r,c,mid,'Histology',name,'%',organ='Liver',raw_id=raw,header=text(s.cell(hr,c).value))
+            id_cell=s.cell(r,1);raw=id_cell.value
+            normalized,annotation=histology_id(raw)
+            columns=[3,4]+[c for c in range(6,s.max_column+1) if text(s.cell(hr,c).value)]
+            has_values=any(s.cell(r,c).value is not None for c in columns)
+            if not normalized and not has_values:continue
+            # User confirmed 2026-12-09: tumor/tumour is a mouse condition note,
+            # not a separate tissue specimen. Other suffix meanings remain unresolved.
+            condition=annotation if annotation.casefold() in ('tumor','tumour') else ''
+            candidate=resolve(normalized,exp) if normalized else None
+            mid=candidate if not annotation or condition else None
+            holds=[]
+            if annotation and not condition:holds.append('ANNOTATED_MOUSE_ID_REQUIRES_REVIEW')
+            if red_annotation(id_cell):holds.append('SOURCE_ID_COLOR_ANNOTATION')
+            if id_cell.data_type=='f':holds.append('SOURCE_ID_FORMULA_REQUIRES_REVIEW')
+            metadata=dict(normalized_source_id=normalized, candidate_mouse_id=candidate or '',
+                          source_id_annotation=annotation, source_id_cell=id_cell.coordinate,
+                          mouse_condition_note=condition)
+            if (annotation and not condition) or not mid:
+                issue('ANNOTATED_MOUSE_ID_REQUIRES_REVIEW' if annotation else 'HISTOLOGY_ID_REQUIRES_REVIEW',
+                      f,s.title,id_cell.coordinate,
+                      f'Source ID {text(raw)!r}; normalized ID {normalized or "unresolved"}; annotation {annotation or "none"}. Measurements held.',
+                      action='Confirm mouse identity and annotation meaning; do not strip tissue or condition labels')
+            for c,name in [(3,'PSR'),(4,'HE')]:
+                add(f,s.title,r,c,mid,'Histology',name,'%',organ='Liver',raw_id=raw,
+                    header=text(s.cell(hr,c).value),hold='; '.join(holds),id_metadata=metadata)
             for c in range(6,s.max_column+1):
                 h=text(s.cell(hr,c).value)
-                if h:add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,hold='' if any('fold change' in text(cell.value).lower() for row in s.iter_rows(max_row=hr) for cell in row) else 'QPCR_UNIT_REQUIRES_REVIEW',header=h)
+                if h:
+                    unit_hold=[] if any('fold change' in text(cell.value).lower() for row in s.iter_rows(max_row=hr) for cell in row) else ['QPCR_UNIT_REQUIRES_REVIEW']
+                    add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,
+                        hold='; '.join(holds+unit_hold),header=h,id_metadata=metadata)
         s=w['Neutrophil panels'];organ='';headers={};explicit_exclusions=False
         for r in range(1,s.max_row+1):
             title=text(s.cell(r,2).value).lower()
@@ -253,7 +291,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             rec=vs[0].copy();rec['record_id']='O'+digest([key,ix]);rec['source_count']=len(vs);duplicates+=len(vs)-1
             if conflict:rec['status']='review';rec['review_reason']+='; CONFLICTING_OBSERVATIONS'
             consolidated.append(rec)
-            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header']))
+            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','mouse_condition_note') if k in source}))
     # Complete cell archive: annotations, formula text and out-of-roster material are retained.
     source_cells=[]
     for f,w in (books.items() if archive_cells else []):
