@@ -1,3 +1,8 @@
+# Correlation UX follow-up — 2026-12-09
+
+- Dataset → axes → results now use a three-step workspace; selection persists between steps and changed inputs invalidate results. The generate button stays outside the scrolling settings area. Results occupy the full width; Heatmap ready text is removed. Correlation selected styling matches Infection.
+- Browser workflow and keyboard scatter checks passed at desktop width; 600px layout has no document horizontal overflow. English/Korean switching retains setup state. Frontend-only change; statistical calculations, original data and accounts unchanged.
+
 # Correlation and Mouse Strain — 2026-12-09
 
 - Active project remains `/Users/paul/WorkInProgress/nplab_mouse_sanctuary`, explicitly confirmed by user. Graph quick comparison tabs now include Correlation after Infection. See [Correlation behavior and statistical contract](docs/correlation.md).

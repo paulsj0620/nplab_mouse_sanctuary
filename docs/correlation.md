@@ -43,3 +43,9 @@ The Correlation selection warns before combining known strains, or DI and Infect
 - [SciPy pearsonr](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html).
 - [SciPy false_discovery_control](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.false_discovery_control.html).
 - Figure integrity/accessibility review used Scientific Visualization skill guidance: Kassis, T., Agarwal, V., He, Y., Patel, D., & Brueckner, A. M. (2026). [Scientific Agent Skills: A Library of Procedural Knowledge for Research Agents](https://doi.org/10.48550/arXiv.2609.00065). Current arXiv record checked 2026-12-09 (v2).
+
+## 2026-12-09 setup workflow
+
+Correlation uses the same selected pill as the other Graph comparison tabs. Setup proceeds through Select dataset → Heatmap axes → Results. Desktop X/Y controls share a row; narrow screens stack them. Navigation actions remain outside the scrollable settings card. Generating moves directly to the full-width results; the step buttons reopen settings without losing selections. Changing inputs invalidates the previous result. The redundant Heatmap ready status is removed; calculation and error messages remain accessible.
+
+Verified locally at 1280×720 and 600×850: dataset selection, axis defaults, generation, keyboard cell/scatter opening, step return, and English/Korean state retention. No statistical or data-model changes.
