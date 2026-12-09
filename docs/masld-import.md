@@ -48,3 +48,7 @@ The source owner confirmed that the yearless tail after the 2026 marker belongs 
 ## Confirmed Exp4 date correction (2026-12-09)
 
 The source owner confirmed that `Metabolic Biochemical outcomes!P33` in Exp 4.xlsx is **2025-07-01**, not the stored `1900-01-28 12:00:00`. MASLD v6 normalizes only this exact header, original value and SHA256-pinned workbook. It retains immutable source bytes, original headers and correction provenance, and clears only the resulting date-timeline hold. Mouse ID mapping and all other validation still apply; this confirmation alone does not import the 290 held weight observations. Changed workbook bytes do not inherit this exception.
+
+## Confirmed Exp9 decimal-date headers (2026-12-09)
+
+MASLD v7 normalizes `Metabolic Biochemical outcomes!G4` (numeric `20.1`) to **2025-10-20** and `H4` (numeric `27.1`) to **2025-10-27**, as confirmed by the source owner. The rule requires the exact Exp9 source hash, cells and original values, with raw headers and correction provenance retained. This does not resolve L4=2026-11-24 → R4=2026-01-05, other yearless dates or repeated `13.4` columns. The contradictory timeline therefore continues to hold new weights; no research observations are imported by this correction.

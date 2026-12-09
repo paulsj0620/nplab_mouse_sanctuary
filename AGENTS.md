@@ -1,3 +1,8 @@
+# Confirmed Exp9 decimal dates — 2026-12-09
+
+- Source owner confirmed Exp9 Metabolic Biochemical outcomes!G4/H4 (numeric 20.1/27.1) are 2025-10-20/27. MASLD v7 scopes this to immutable source hash, cells and raw values; provenance preserves both representations.
+- 90 weight dates normalized in full source audit, while L4 → R4 inversion, other yearless dates and repeated 13.4 remain unresolved. No new weights imported. Existing 2,550 stored weights still match sources; 57 required Python tests passed, including retained timeline holds and source scoping.
+
 # Confirmed Exp4 Body weight date — 2026-12-09
 
 - Source owner confirmed Metabolic Biochemical outcomes!P33 is 2025-07-01, not 1900-01-28 12:00. MASLD v6 normalizes only the pinned Exp4 source SHA256, exact header and original value, retaining raw data and correction provenance. Exp8 correction remains unchanged.

@@ -65,6 +65,36 @@ class MasldTests(unittest.TestCase):
         sheet['P33']=dt.datetime(1900,1,29,12)
         self.assertEqual(parser.confirmed_weight_date('Exp 4.xlsx',parser.EXP4_CONFIRMED_SHA256,sheet.title,sheet['P33']),sheet['P33'].value)
 
+    def test_exp9_decimal_dates_correct_only_confirmed_cells_and_keep_timeline_hold(self):
+        import datetime as dt
+        from scripts.imports import polish_masld as parser
+        w=openpyxl.Workbook();w.active.title='Description - Experiment';w.active['A8']='Experiment 9'
+        a=w.create_sheet('Available Material for future');a.append([184,'HH1-00001'])
+        sheet=w.create_sheet('Metabolic Biochemical outcomes')
+        sheet['B4']='ID';sheet['C4']='Lab-ID';sheet['B5']='HH1-00001';sheet['C5']=184
+        for cell,value in [('F4',dt.datetime(2025,10,13)),('G4',20.1),('H4',27.1),('L4',dt.datetime(2026,11,24)),('R4',dt.datetime(2026,1,5)),('F5',30),('G5',31),('H5',32),('L5',33),('R5',34)]:sheet[cell]=value
+        def run(sha):
+            return parser.extract({'Exp 9.xlsx':w},{'Exp 9.xlsx':w},{'184':{'experiment':'Exp9'}},[{'file':'Exp 9.xlsx','sha256':sha}],archive_cells=False)
+        rows={x['source_header_cell']:x for x in run(parser.EXP9_CONFIRMED_SHA256)['measurements']}
+        self.assertEqual((rows['G4']['timepoint'],rows['H4']['timepoint']),('2025-10-20','2025-10-27'))
+        self.assertEqual((rows['G4']['value'],rows['H4']['value']),(31,32))
+        for cell in ('G4','H4'):
+            self.assertEqual(rows[cell]['date_correction']['reason'],parser.EXP9_DATE_REASON)
+            self.assertEqual(rows[cell]['date_correction']['source_sha256'],parser.EXP9_CONFIRMED_SHA256)
+        self.assertTrue(all('DATE_TIMELINE_REQUIRES_REVIEW' in x['review_reason'] for x in rows.values()))
+        self.assertEqual(rows['L4']['timepoint'],'2026-11-24');self.assertEqual(rows['R4']['timepoint'],'2026-01-05')
+        self.assertNotIn('date_correction',rows['L4']);self.assertNotIn('date_correction',rows['R4'])
+        self.assertEqual((sheet['G4'].value,sheet['H4'].value),(20.1,27.1))
+        untouched={x['source_header_cell']:x for x in run('changed')['measurements']}
+        self.assertEqual(untouched['G4']['timepoint'],'source-date:20.1')
+        self.assertEqual(untouched['H4']['timepoint'],'source-date:27.1')
+        for file,sha,name in [('Exp 4.xlsx',parser.EXP9_CONFIRMED_SHA256,sheet.title),('Exp 9.xlsx','changed',sheet.title),('Exp 9.xlsx',parser.EXP9_CONFIRMED_SHA256,'Other')]:
+            self.assertEqual(parser.confirmed_weight_date(file,sha,name,sheet['G4']),20.1)
+        sheet['I4']=20.1
+        self.assertEqual(parser.confirmed_weight_date('Exp 9.xlsx',parser.EXP9_CONFIRMED_SHA256,sheet.title,sheet['I4']),20.1)
+        sheet['G4']=20.2
+        self.assertEqual(parser.confirmed_weight_date('Exp 9.xlsx',parser.EXP9_CONFIRMED_SHA256,sheet.title,sheet['G4']),20.2)
+
     def test_shifted_weight_headers_all_blocks_and_contradictory_timeline(self):
         import datetime as dt
         w=openpyxl.load_workbook(io.BytesIO(workbook()));s=w['Metabolic Biochemical outcomes']
