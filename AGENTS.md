@@ -1,3 +1,11 @@
+# Sample selection visibility and confirmed Exp8 dates — 2026-12-09
+
+- Correlation dataset selection now uses page flow with selected-only filtering, expand/collapse, counts of selected mice outside a filter, and an explicit end of list. Mouse rows reflow into a grid; Next remains sticky. Dataset tree/card have no internal scrolling, including 600px width.
+- Individual weight plots break across gaps exceeding 14 days (2 weeks), preserving points and date spacing. Gap shading is a display annotation, not an inserted missing record.
+- User confirmed Exp8 yearless dates after the 2026 marker mean 2026. MASLD v5 uses exact source SHA256 plus Q43:U43 / E64:G64 header scope, retaining raw dates and correction provenance. Other experiments/bytes remain conservative. Audited dry-run-first `repair_exp8_dates.py` corrects dates without changing values and restores only validated held numeric cells. See docs/masld-import.md.
+- Production applied: 51 existing dates moved with values/IDs retained; 85 held numeric weights restored; 16 source blanks held. Mouse114 now has 37 weekly observations from 2025-06-30 through 2026-03-09. Required Python suite 55 tests and JavaScript suite 34 tests passed; browser checked search/selection retention, EN/KO, page-flow expansion, 600px overflow and gap rendering.
+- The 2025-01-20 Body weight blank (including Mouse16) was verified in original Exp2 source and the initial production import; do not impute it.
+
 # Cross-experiment data audit follow-through — 2026-12-09
 
 - MASLD v4 finds shifted weight ID/Lab-ID headers, retains blank-ID glucose rows for review, holds contradictory weight timelines, and reports wrong-experiment roster aliases and explicit theme-color condition legends. Source values/IDs and header cells remain traceable; no guessed dates, row-order IDs, automatic exclusions or note overwrites.

@@ -15,3 +15,6 @@ Verified local mouse flow, date/value editing link, single-timepoint filter and 
 ## Software guidance
 
 Scientific Visualization skill principles informed missing-data handling, time spacing and accessible interaction. Reference: Kassis, T., Agarwal, V., He, Y., Patel, D., & Brueckner, A. M. (2026). [Scientific Agent Skills: A Library of Procedural Knowledge for Research Agents](https://doi.org/10.48550/arXiv.2609.00065). Current arXiv record checked 2026-12-09 (v2).
+
+
+Body weight display also breaks lines across intervals exceeding 14 days (2 weeks). Gray bands mark gaps between records and show their length; they do not insert missing-value records or infer measurements. All observed points and proportional recorded-date spacing remain intact. Explicit NULL records still use × and break the line independently. This presentation rule does not repair source dates; confirmed data corrections require audited preprocessing.

@@ -50,8 +50,30 @@ def histology_id(raw):
     return '', ''
 
 
+
+# Source-owner confirmation, 2026-12-09: the yearless tail after the 2026
+# marker belongs to 2026. Scope by immutable bytes AND exact header cells;
+# never infer a year for other files, experiments or revised workbooks.
+EXP8_CONFIRMED_SHA256 = 'e12bae2b013606295b43206681dc095390d193483aaac7ed197036d2ef8c58fd'
+EXP8_DATE_CORRECTIONS = dict(zip(
+    ('Q43','R43','S43','T43','U43','E64','F64','G64'),
+    ('01-19','01-26','02-02','02-09','02-16','02-23','03-02','03-09')))
+
+
+def confirmed_weight_date(filename, sha256, sheet, cell):
+    original=cell.value
+    suffix=EXP8_DATE_CORRECTIONS.get(cell.coordinate)
+    if (filename=='Exp 8.xlsx' and sha256==EXP8_CONFIRMED_SHA256
+        and sheet=='Metabolic Biochemical outcomes' and suffix
+        and isinstance(original,dt.datetime)
+        and original.date().isoformat()=='2025-'+suffix):
+        return original.replace(year=2026)
+    return original
+
+
 def extract(books, cached, roster, sources=None, archive_cells=True):
     """Extract in memory. Inputs are never saved; caller supplies the current roster."""
+    source_hashes={entry['file']:entry.get('sha256','') for entry in (sources or [])}
     roster={str(k):{**v,'experiment':re.sub(r'\s+','',text(v.get('experiment')))} for k,v in roster.items()}
     aliases=collections.defaultdict(set);reviews=[];defs={};records=[];used=set();links=[]
     def issue(code,f,s,a,detail,mouse='',action='Confirm before import'):
@@ -231,8 +253,9 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                if isinstance(s.cell(r,c).value,dt.datetime)]
         # A contradictory full-date timeline also makes the apparently valid
         # dates in these blocks unsafe. Keep all dates verbatim for review.
-        timeline_bad=any(cell.value.year<2020 for cell in dated) or any(
-            later.value.date()<earlier.value.date() for earlier,later in zip(dated,dated[1:]))
+        def weight_date(cell):return confirmed_weight_date(f,source_hashes.get(f,''),sn,cell)
+        timeline_bad=any(weight_date(cell).year<2020 for cell in dated) or any(
+            weight_date(later).date()<weight_date(earlier).date() for earlier,later in zip(dated,dated[1:]))
         if timeline_bad:
             issue('DATE_TIMELINE_REQUIRES_REVIEW',f,sn,','.join(cell.coordinate for cell in dated),
                   '; '.join(f'{cell.coordinate}={cell.value.isoformat()}' for cell in dated),
@@ -240,7 +263,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
         for hi,(hr,idc) in enumerate(weight_headers):
             last_date=None;columns=[]
             for c in range(idc+2,s.max_column+1):
-                hv=s.cell(hr,c).value;h=text(hv);hold='';timepoint='endpoint';name='';unit='';organ=''
+                hv=weight_date(s.cell(hr,c));h=text(s.cell(hr,c).value);hold='';timepoint='endpoint';name='';unit='';organ=''
                 if isinstance(hv,dt.datetime):
                     name='Body weight';unit='g';timepoint=hv.date().isoformat()
                     if hv.year<2020 or (last_date and hv.date()<=last_date):hold='DATE_ORDER_OR_YEAR_REQUIRES_REVIEW'
@@ -263,7 +286,10 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 for c,name,unit,organ,timepoint,hold,h in columns:
                     add(f,sn,r,c,mid,'Metabolic outcome',name,unit,organ=organ,timepoint=timepoint,raw_id=alias,
                         hold='; '.join(filter(None,[hold,'MISSING_MOUSE_ID' if not alias else ''])),header=h,
-                        id_metadata={'source_id_cell':s.cell(r,idc).coordinate,'source_header_cell':s.cell(hr,c).coordinate})
+                        id_metadata={'source_id_cell':s.cell(r,idc).coordinate,'source_header_cell':s.cell(hr,c).coordinate,
+                                     **({'date_correction':{'original_date':text(s.cell(hr,c).value),'corrected_date':timepoint,
+                                         'reason':'Source owner confirmed yearless dates after the 2026 marker are 2026 (2026-12-09)',
+                                         'source_sha256':source_hashes.get(f,'')}} if weight_date(s.cell(hr,c))!=s.cell(hr,c).value else {})})
         for hr in range(1,s.max_row+1):
             if text(s.cell(hr,1).value)!='EXP' or text(s.cell(hr,5).value)!='Cholesterin':continue
             started=False
@@ -328,7 +354,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             rec=vs[0].copy();rec['record_id']='O'+digest([key,ix]);rec['source_count']=len(vs);duplicates+=len(vs)-1
             if conflict:rec['status']='review';rec['review_reason']+='; CONFLICTING_OBSERVATIONS'
             consolidated.append(rec)
-            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','source_header_cell','mouse_condition_note') if k in source}))
+            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','source_header_cell','mouse_condition_note','date_correction') if k in source}))
     # Complete cell archive: annotations, formula text and out-of-roster material are retained.
     source_cells=[]
     for f,w in (books.items() if archive_cells else []):

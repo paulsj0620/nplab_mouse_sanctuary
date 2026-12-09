@@ -8,7 +8,7 @@
 .corr-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-bottom:10px}
 .corr-actions h3{margin:0 auto 0 0}
 .corr-actions button{font-size:12px;padding:8px 12px;min-height:36px}
-#corr-tree{max-height:430px;overflow:auto}
+#corr-tree{overflow:visible}
 #corr-tree .sample-branch{margin:4px 0}
 #corr-tree .sample-row{margin-left:10px}
 #corr-tree small,.corr-feature-list small{display:block;color:#545b65;font-size:11px}
@@ -60,7 +60,7 @@
 .corr-controls>.corr-card{border:0;border-radius:0;box-shadow:none;margin:0;background:transparent;max-height:calc(100dvh - 260px);min-height:220px;overflow:auto}
 .corr-axis-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .corr-axis{margin:0 0 12px}.corr-axis>details{border-top:1px solid #dde1e5;padding-top:10px}
-#corr-tree{max-height:320px}#corr-dataset #corr-search{max-width:520px}
+#corr-dataset #corr-search{max-width:520px}
 #corr-wizard-footer{margin:0;border-top:1px solid #dde1e5;padding:14px 18px;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 #corr-wizard-footer .corr-actions{margin:0 0 0 auto}#corr-generate{width:auto;margin:0}
 .corr-output .corr-card{margin:0 0 14px}.corr-output .corr-card:last-child{margin-bottom:0}
@@ -78,3 +78,15 @@
 
 #correlation-view [data-corr-scope][aria-pressed="true"]{background:#24272b;color:#fff;border-color:#24272b}
 #correlation-view [data-corr-scope][aria-pressed="mixed"]{background:#e8edf2;border-color:#687888;box-shadow:inset 0 -3px 0 #687888}
+
+/* Dataset selection uses page flow; neither the card nor its tree clips samples. */
+#corr-dataset.corr-card{max-height:none;overflow:visible}
+#correlation-view[data-step="1"] .corr-controls{overflow:visible}
+#correlation-view[data-step="1"] #corr-wizard-footer{position:sticky;bottom:0;z-index:2;border-radius:0 0 24px 24px;box-shadow:0 -4px 12px #28344108}
+.corr-tree-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.corr-card .corr-tree-tools label{display:flex;align-items:center;gap:7px;margin:0 auto 0 0;font-size:12px}
+.corr-card .corr-tree-tools input{width:auto;margin:0}.corr-tree-tools button{font-size:12px;padding:8px 12px}
+#corr-filter-summary{font-size:12px;color:#545b65;margin:10px 0}
+#corr-tree-end{border-top:1px solid #c0c7ce;padding:12px 0 0;margin:12px 0;font-size:12px;font-weight:600;color:#545b65}
+.corr-mice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 8px;padding:4px 8px 10px 20px}
+#corr-tree .corr-mice .sample-row{margin:0;min-width:0}

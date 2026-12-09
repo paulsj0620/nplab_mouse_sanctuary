@@ -75,3 +75,8 @@ Verified a 25-column Treg matrix as one block at 1920px and two blocks at 1280px
 Cells toggle selection in order, with numbered badges and a 0–3 count. A fourth selection leaves the existing three intact and asks the user to remove one first. View selected plots scrolls to the comparison after selection; each card has its own point inspector, remove action and SVG/PNG/paired-mice CSV export. Wide screens show three columns, medium screens two, and narrow screens one. Display charts use compact geometry for comparison while exports retain the original 900px vector canvas. Changing inputs or regenerating clears the selection; language changes and responsive heatmap reflow retain it.
 
 Verified three selections, fourth-cell rejection, toggle/remove/clear, keyboard selection, language persistence, independent point inspectors, 600px stacking without page overflow, and an actual SVG export with viewBox 0 0 900 610.
+
+
+## Dataset selection visibility
+
+The dataset card and Experiment → Diet → Mouse tree use page scrolling, without an internal height limit. Selected mice only, Expand all and Collapse all help review the selection; mouse rows form a responsive grid. Counts distinguish displayed mice, displayed selections and selections outside the current filter. An explicit End of list reports experiments and mice. The Next control remains sticky within the dataset card. Search and selected-only filters do not change group shortcut scope or saved Global Exclusions.

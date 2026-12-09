@@ -16,3 +16,11 @@ test('weight chart keeps all observations beyond a table page and handles unknow
  assert.equal(D.weightSeries([{...base,id:1,timepoint:'2026-02-30',value:21}]).unplaced.length,1);
  assert.equal(D.weightSeries([rows[0]]).series[0].change,null);
 });
+test('long unrecorded intervals break lines without inserting missing values or changing dates',()=>{
+ const rows=[['2025-02-23',51.9],['2025-03-02',51.3],['2025-03-09',50.01],['2025-06-30',25.1],['2025-07-07',26.2]].map(([timepoint,value],id)=>({id,mouse_id:'114',metric_id:1,replicate:'1',timepoint,value}));
+ const before=structuredClone(rows),s=D.weightSeries(rows).series[0];assert.deepEqual(rows,before);
+ assert.deepEqual(s.segments.map(a=>a.map(p=>p.row.id)),[[0,1,2],[3,4]]);assert.equal(s.gaps[0].interval,113);assert.equal(s.points.length,5);assert.equal(s.observed.length,5);
+ const svg=D.weightSvg(s,{name:'Body weight',unit:'g'},900);assert.equal((svg.match(/data-weight-gap/g)||[]).length,1);assert.equal((svg.match(/data-weight-point=/g)||[]).length,5);assert.match(svg,/113 days between records/);assert.doesNotMatch(svg,/NaN|Infinity/);
+ const boundary=D.weightSeries(rows.slice(0,1).concat([{...rows[1],timepoint:'2025-03-09'}])).series[0];assert.equal(boundary.gaps.length,0);assert.equal(boundary.segments[0].length,2);
+ const weeks=D.weightSeries([0,1,4,5].map((n,id)=>({...rows[0],id,timepoint:String(n)}))).series[0];assert.equal(weeks.gaps[0].interval,3);assert.equal(weeks.segments.length,2);
+});
