@@ -1,3 +1,9 @@
+# Individual Body weight trends — 2026-12-09
+
+- Data → By mouse → Body weight now prioritizes an interactive time-course chart, first/latest/change summaries, and point-to-edit inspection. Filters and original paginated records are collapsed by default. See [Data browser and scientific display contract](docs/data-browser.md).
+- Dates use proportional calendar spacing; weeks are separate. No smoothing/averaging; explicit missing values break the line and display × below the axis. Metric, mouse, replicate and date/week series stay separate; unplaceable endpoint records remain counted in the table. Resizing reflows axis labels rather than shrinking the whole SVG.
+- 33 JavaScript regressions passed, including missing/zero/unequal dates/duplicates/75-point completeness. Browser verified point keyboard inspection and edit dialog, filtered single point, table restoration, EN/KO and 600px layout. No underlying data writes.
+
 # Correlation group multi-selection — 2026-12-09
 
 - Removed dataset All shortcut. DI / Basic diet / Infection independently add/remove eligible group members, preserving other selected groups. Buttons show selected/eligible counts and true/mixed/false pressed states derived from actual mouse selection; partial groups complete on click. Clear empties the selection. Search filters only the tree, not the group shortcut scope.
