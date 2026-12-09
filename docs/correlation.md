@@ -4,7 +4,7 @@ Graph → Correlation is next to Infection in the existing quick comparison cont
 
 ## Use
 
-1. Select Experiment → Diet → Mouse, or start with All / Basic diet / DI / Infection. Saved Global Exclusions remain excluded. Correlation selection does not write those settings.
+1. Select Experiment → Diet → Mouse, or combine the Basic diet / DI / Infection group buttons. Fully selected groups toggle off; partially selected groups toggle to all eligible members. Counts and partial selection are shown. Group buttons affect the full group regardless of the search filter; Clear removes all selections. Saved Global Exclusions remain excluded. Correlation selection does not write those settings.
 2. Choose X and Y panels, organ, statistic, timepoint and replicate. T Cell Panel / Treg Panel automatically select their measured subsets; Y may be Histology or another panel. Different metric definitions remain separate even when their names match; metric IDs distinguish them.
 3. Generate the heatmap. Each cell shows Pearson r and its actual paired-mouse n. Click or press Enter/Space to select up to three cells, including nonsignificant cells. Select a cell again to remove it; use View selected plots to move to the comparison.
 4. Each selected scatter plot shows one point per paired mouse, diet colors/shapes, an OLS line and a 95% confidence band for the mean response. Select a point to identify its mouse. Tables include original values and omission reasons. SVG, PNG and CSV exports are available.

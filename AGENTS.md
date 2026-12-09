@@ -1,3 +1,8 @@
+# Correlation group multi-selection — 2026-12-09
+
+- Removed dataset All shortcut. DI / Basic diet / Infection independently add/remove eligible group members, preserving other selected groups. Buttons show selected/eligible counts and true/mixed/false pressed states derived from actual mouse selection; partial groups complete on click. Clear empties the selection. Search filters only the tree, not the group shortcut scope.
+- Browser verified combined groups, independent deselection, individual partial selection, restoration while searching, mixed-strain cancel/accept, keyboard toggle, EN/KO retention and Clear disabling Next. Existing exclusions and strain warnings retained.
+
 # Structured Data browsing and multi-plot correlation — 2026-12-09
 
 - Data defaults to By mouse, per user preference: Experiment → Diet → Mouse plus record counts, metadata/strain and category-specific records. By data type offers Body weight / FACS / Histology / qPCR / metabolic / other, with organ/panel/metric/time filters. Existing All records, edit/audit and full exports remain available.
