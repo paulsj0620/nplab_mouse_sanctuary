@@ -63,3 +63,9 @@ At the user’s request, heatmaps now fit both width and height without internal
 ## Mixed-strain warning by study
 
 The warning lists selected, non-excluded mice by study type and their recorded strain, with a count for each combination. C57BL/6 displays as C57BL/6 (B6); missing strain remains a separate Unknown strain row. DI, Infection and Basic diet are not assigned a strain merely from their study type. English/Korean display, cancel preserving the prior selection, and accept applying the selection were checked locally.
+
+## Readable responsive heatmap (current behavior)
+
+The on-screen heatmap now uses semantic tables with 12px axis names, 15px r values and 11px paired counts instead of scaling SVG text. Columns wrap into balanced consecutive blocks according to available width; each block repeats the Y labels, and range captions identify its X subsets. Every cell retains its original result index, color, stars and paired count. There is no chart-internal scrolling. Very large matrices or narrow screens extend the page vertically rather than shrinking text. The SVG/PNG export renderer is unchanged.
+
+Verified a 25-column Treg matrix as one block at 1920px and two blocks at 1280px; all 50 cells appear exactly once. Verified 52 T Cell columns / 104 cells at 600px, all matched to the existing results table, plus keyboard last-cell scatter activation.

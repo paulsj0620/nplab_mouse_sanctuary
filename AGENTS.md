@@ -1,3 +1,8 @@
+# Readable heatmap reflow — 2026-12-09
+
+- Supersedes uniform SVG shrinking: on-screen semantic heatmap tables keep axis labels 12px, r values 15px and n 11px. Consecutive X columns reflow into balanced blocks with repeated Y labels and subset range captions. No internal scrolling; long matrices extend the page vertically. Full-size export SVG/PNG and statistics are unchanged.
+- Browser verified 25-column / 50-cell Treg at desktop widths and 52-column / 104-cell T Cell at 600px: no omitted/duplicate cells, original pair mapping retained, and last-cell keyboard scatter selection works.
+
 # Study-specific strain warning — 2026-12-09
 
 - Mixed-strain confirmation now shows Study / Mouse strain / Mice rows from the selected eligible catalog entries, replacing the combined strain list. C57BL/6 is labeled C57BL/6 (B6); unknown strains remain distinct. No inference from study type and no data changes. English/Korean and cancel/accept verified.
