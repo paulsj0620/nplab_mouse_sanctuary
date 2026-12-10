@@ -14,7 +14,7 @@ import openpyxl
 from scripts.app.service import Problem, clean, dump, metric_identity, number, required
 from scripts.imports.polish_masld import extract, experiment
 
-VERSION = 'masld-8'
+VERSION = 'masld-9'
 MAX_FILES = 10
 MAX_OBSERVATIONS = 100000
 

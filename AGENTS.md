@@ -1,3 +1,10 @@
+# Exp8 gene symbol correction — 2026-12-10
+
+- User confirmed Exp8 `Ilb1` means `Il1b` and requested normalization, retained original-label history and production application. MASLD v9 scopes the correction to the pinned original Exp8 SHA256 and `Liver Histology and genes!N8`; original bytes and source headers stay unchanged. Correction provenance is carried through normal imports. This supersedes the masld-8 version below.
+- `scripts/maintenance/repair_exp8_gene.py` separately relinks existing records to the canonical Liver Il1b / fold change metric. Dry-run count/token, immutable-source/roster/value/version checks, collision rejection, one transaction and measurement/upload/metric audit protect existing research records. Never merge conflicting observations. See [MASLD Import](docs/masld-import.md).
+- Production inspection identified 17 Exp8 records (15 numeric and 2 original blanks), with no mouse overlap against the 45 existing Exp9 Il1b records. Code deployment alone does not migrate those records; the explicit maintenance apply and its verification must complete before reporting production data corrected.
+- Unrelated source-review holds, including Exp9 R51/E99, remain unchanged.
+
 # 완료 사항 및 운영 인계 — 2026-12-09
 
 이 절은 이번 작업의 최종 상태다. 아래 날짜별 기록의 과거 버전·보류 상태보다 이 절과 바로 아래 확정 규칙을 우선한다.

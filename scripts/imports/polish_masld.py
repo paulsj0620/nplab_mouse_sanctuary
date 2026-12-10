@@ -88,6 +88,17 @@ def confirmed_weight_date(filename, sha256, sheet, cell):
     return original
 
 
+EXP8_GENE_REASON = 'Source owner confirmed Exp8 Ilb1 is Il1b (2026-12-10)'
+
+
+def confirmed_gene_symbol(filename, sha256, sheet, cell):
+    if (filename=='Exp 8.xlsx' and sha256==EXP8_CONFIRMED_SHA256
+        and sheet=='Liver Histology and genes' and cell.coordinate=='N8' and cell.value=='Ilb1'):
+        return {'original_symbol':'Ilb1','canonical_symbol':'Il1b','source_header_cell':'N8',
+                'source_sha256':sha256,'reason':EXP8_GENE_REASON}
+    return None
+
+
 def extract(books, cached, roster, sources=None, archive_cells=True):
     """Extract in memory. Inputs are never saved; caller supplies the current roster."""
     source_hashes={entry['file']:entry.get('sha256','') for entry in (sources or [])}
@@ -243,8 +254,11 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
                 h=text(s.cell(hr,c).value)
                 if h:
                     unit_hold=[] if any('fold change' in text(cell.value).lower() for row in s.iter_rows(max_row=hr) for cell in row) else ['QPCR_UNIT_REQUIRES_REVIEW']
-                    add(f,s.title,r,c,mid,'qPCR',h,'fold change',organ='Liver',raw_id=raw,
-                        hold='; '.join(holds+unit_hold),header=h,id_metadata=metadata)
+                    correction=confirmed_gene_symbol(f,source_hashes.get(f,''),s.title,s.cell(hr,c))
+                    name=correction['canonical_symbol'] if correction else h
+                    add(f,s.title,r,c,mid,'qPCR',name,'fold change',organ='Liver',raw_id=raw,
+                        hold='; '.join(holds+unit_hold),header=h,
+                        id_metadata={**metadata,**({'gene_symbol_correction':correction} if correction else {})})
         s=w['Neutrophil panels'];organ='';headers={};explicit_exclusions=False
         for r in range(1,s.max_row+1):
             title=text(s.cell(r,2).value).lower()
@@ -372,7 +386,7 @@ def extract(books, cached, roster, sources=None, archive_cells=True):
             rec=vs[0].copy();rec['record_id']='O'+digest([key,ix]);rec['source_count']=len(vs);duplicates+=len(vs)-1
             if conflict:rec['status']='review';rec['review_reason']+='; CONFLICTING_OBSERVATIONS'
             consolidated.append(rec)
-            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','source_header_cell','mouse_condition_note','date_correction') if k in source}))
+            for source in vs:links.append(dict(record_id=rec['record_id'],source_file=source['source_file'],source_sheet=source['source_sheet'],source_cell=source['source_cell'],raw_value=source['raw_value'],source_formula=source['source_formula'],source_format=source['source_format'],scale_factor=source['scale_factor'],source_header=source['source_header'],raw_id=source['raw_id'],**{k:source[k] for k in ('normalized_source_id','candidate_mouse_id','source_id_annotation','source_id_cell','source_header_cell','mouse_condition_note','date_correction','gene_symbol_correction') if k in source}))
     # Complete cell archive: annotations, formula text and out-of-roster material are retained.
     source_cells=[]
     for f,w in (books.items() if archive_cells else []):

@@ -54,3 +54,29 @@ The source owner confirmed that `Metabolic Biochemical outcomes!P33` in Exp 4.xl
 MASLD v7 normalizes `Metabolic Biochemical outcomes!G4` (numeric `20.1`) to **2025-10-20** and `H4` (numeric `27.1`) to **2025-10-27**, as confirmed by the source owner. The rule requires the exact Exp9 source hash, cells and original values, with raw headers and correction provenance retained. The source owner subsequently confirmed L4 as **2025-11-24**, with R4 remaining **2026-01-05**. MASLD v8 corrects that exact original L4 value using the same source scope and records separate confirmation provenance. The year inversion hold is cleared; other yearless dates and repeated `13.4` conflicts remain held. No research observations are imported automatically by these preprocessing changes.
 
 The user paused further date/data resolution after confirming L4: R51/E99 were entered twice in error and the recording owner is unavailable. Keep both source values and the conflict hold until that owner can confirm the correct observation; do not merge, average or assign a new date.
+
+
+## Confirmed Exp8 gene symbol correction (2026-12-10)
+
+MASLD v9 normalizes `Ilb1` to `Il1b` only for `Exp 8.xlsx`, SHA256
+`e12bae2b013606295b43206681dc095390d193483aaac7ed197036d2ef8c58fd`,
+`Liver Histology and genes!N8`, with the exact original header `Ilb1`.
+The source owner confirmed this correction. Other files, cells and source versions
+are unchanged. Original XLSX bytes and `source_header` remain intact; each affected
+record carries `gene_symbol_correction` with original/canonical names, header cell,
+source hash and confirmation reason. Parser version changes invalidate stale reviews.
+
+Existing observations require the separate, dry-run-first
+`scripts/maintenance/repair_exp8_gene.py`. It validates source cells, mouse identities,
+values, missing reasons, record versions, full metric identity and target collisions.
+Apply requires the reviewed count, plan token and reason; it replans under a write lock.
+It relinks observations to the existing Liver Il1b / fold change metric without
+changing observation IDs or values, increments their versions, adds measurement and
+upload audit events, and removes only the now-unreferenced Ilb1 metric with an audit
+snapshot. Original provenance and an upload correction history preserve the old label.
+Conflicts abort the transaction; there is no averaging, overwrite or guessed value.
+Other observations, source files, roster/exclusions, accounts and metric definitions
+are checked for preservation. Verified retries are no-ops.
+
+    python -m scripts.maintenance.repair_exp8_gene --db /path/to/lab.sqlite --upload-id UPLOAD_ID
+    python -m scripts.maintenance.repair_exp8_gene --db /path/to/lab.sqlite --upload-id UPLOAD_ID --apply --expected-count 17 --expected-token REVIEWED_TOKEN --reason 'Source owner confirmed Exp8 Ilb1 is Il1b (2026-12-10)'
